@@ -438,7 +438,8 @@ would have dropped roughly 2 V of a 3.0–4.2 V cell across its output stage.
 **Its STBY pin is unconnected in the plan**, and the driver stays in standby while that pin is
 low. It has to go somewhere, and a GPIO is the better answer than a tie to 3V3: it gives
 [F-72](#f-72--motor-safety-limits) a hard cut that does not depend on the PWM pin behaving. The
-pin budget in [HW-D6](#hw-d6--gpio-budget) has room for it. Recorded in `docs/hardware.md §5`.
+pin budget in [HW-D6](#hw-d6--gpio-budget) has room for it. Tracked as `docs/hardware-todo.md`
+items 2.2 and 4.4.
 
 **Two things the driver being known does not settle:**
 
@@ -480,9 +481,9 @@ operating model changes what the battery is *for*:
 
 - Whether the charging circuit is a 5 W (BPP) or 15 W (EPP) receiver. This sets the headroom the
   battery has to cover and should be settled with the part choice.
-- **The plan does not yet implement the separate motor rail.** The TB6612's Vmotor shares one net
-  with the ESP32's VIN, and the design contains no bulk capacitance anywhere. This is the
-  requirement above, unmet — see `docs/hardware.md §4`.
+- **The build does not yet implement the separate motor rail.** The TB6612's Vmotor shares one
+  net with the ESP32's VIN, and there is no bulk capacitance anywhere. This is the requirement
+  above, unmet — `docs/hardware-todo.md` item 4.3.
 
 **Risk to design against — permanent charging.** A Li-ion cell held at charge-termination voltage
 indefinitely, next to a Qi coil's waste heat, inside a closed plush enclosure, is the worst case
@@ -584,7 +585,7 @@ Two things gate it, and neither is a matter of opinion:
 
 - **A free GPIO** — answered. [HW-D6](#hw-d6--gpio-budget) has one to spare for it.
 - **Physical space in the head**, which already holds the IR pair, the light sensor and whatever
-  [HW-D2](#hw-d2--microphone) lands on. Still open, and answered by looking; `docs/hardware.md §8`
+  [HW-D2](#hw-d2--microphone) lands on. Still open, and answered by looking; `docs/hardware.md §7`
   is where the answer goes.
 
 **Resolve before [M4](#8-milestones)** — [F-50](#f-50--mode-manager) is the first feature that
@@ -1141,7 +1142,9 @@ esp32-furby/
 ├── .github/workflows/          ← CI; builds the firmware on every push
 ├── docs/
 │   ├── FSD.md                  ← this document
-│   ├── hardware.md             ← pin map, wiring, measurements (from M0)
+│   ├── hardware.md             ← pin map, wiring, measurements — what the device is
+│   ├── hardware-todo.md        ← rework, inspections and measurements still outstanding
+│   ├── SmartFurby.fzz          ← the circuit design the pin map is read from
 │   └── decisions/              ← one file per resolved decision, if they grow
 ├── firmware/                   ← PlatformIO project (ARCH-D3)
 │   ├── platformio.ini          ← pins the pioarduino platform fork; env `furby` + env `native`
@@ -1213,8 +1216,8 @@ deliberately emptied before sharing and stays that way.
 | [HW-D5](#hw-d5--power) | **Li-ion + wireless charging, mostly docked.** The battery is a peak buffer for motor inrush, not an energy store | 2026-09-07 |
 | [HW-D7](#hw-d7--wake-word-strategy) | **Two trigger modes by dock state:** docked → continuous stream with server-side wake word; undocked → push-to-talk. Phrase **"Hey Furby"** — "Ok Furby" would collide with "Ok Nabu" in the same room | 2026-09-07 |
 | [HW-D8](#hw-d8--eye-leds) | **Red LEDs, one GPIO, on/off** — not addressable. The eyes carry a pattern, never a colour; F-22, F-44 and F-50 are written against that | 2026-09-08 |
-| [HW-D4](#hw-d4--motor-driver) | **Adafruit TB6612**, channel A, on the legacy three pins — a MOSFET bridge, which is what a battery rail needs. Its STBY pin goes on a GPIO | 2026-09-12 |
-| [HW-D6](#hw-d6--gpio-budget) | **The WROOM module suffices; no port expander.** The tilt switch and the dock signal go on the input-only GPIO36/39 with external pull-ups | 2026-09-12 |
+| [HW-D4](#hw-d4--motor-driver) | **Adafruit TB6612**, channel A, on the legacy three pins — a MOSFET bridge, which is what a battery rail needs. Its STBY pin goes on a GPIO. *Pin-level detail is from the circuit design, not yet from the board* | 2026-09-12 |
+| [HW-D6](#hw-d6--gpio-budget) | **The WROOM module suffices; no port expander.** The tilt switch and the dock signal go on the input-only GPIO36/39 with external pull-ups. *Rests on the same pin map* | 2026-09-12 |
 
 ---
 

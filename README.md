@@ -39,6 +39,9 @@ convention that keeps logic testable off the device.
   measurements taken on the real device. Anything the FSD marks "to be measured" is answered
   here. The circuit it derives from is [docs/SmartFurby.fzz](docs/SmartFurby.fzz), a Fritzing
   design.
+- **[docs/hardware-todo.md](docs/hardware-todo.md)** — what still has to be done to the physical
+  device: circuit rework, things to look at with the case open, and the bench measurements the
+  open decisions wait on.
 - **[docs/FSD.md](docs/FSD.md)** — the Functional Specification Document. It holds every planned
   feature, the open hardware and architecture decisions, the phrase catalogue, and the knowledge
   salvaged from the earlier Arduino sketch. Development proceeds one feature at a time from this

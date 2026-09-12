@@ -5,9 +5,16 @@ part is installed, which GPIO carries which signal, and the numbers measured on 
 Whenever the FSD says "to be measured", the number belongs here.
 
 **Two kinds of statement live here, and they are never mixed.** Rows marked *plan* come from
-[`SmartFurby.fzz`](SmartFurby.fzz), the Fritzing design kept alongside this document — they are
-what was intended, read off its netlist, and have not been checked against the assembled device.
-Rows marked *measured* come from the bench. A cell that is neither reads `—`.
+[`SmartFurby.fzz`](SmartFurby.fzz), the Fritzing design kept alongside this document. Rows marked
+*measured* come from the bench. A cell that is neither reads `—`.
+
+**A *plan* row is weaker evidence than it looks.** The design is a transcription of a circuit
+that was built first, and transcription slips have already been found — the battery divider is
+correct on the board and wrong in the drawing. So a *plan* row says what was intended, not what
+is there. Only a continuity check promotes one to *measured*, which is item 2.1 of the to-do.
+
+What still has to be **done** to the hardware — rework, inspections, measurements — lives in
+[hardware-todo.md](hardware-todo.md). This document is where the answers land.
 
 ---
 
@@ -50,7 +57,7 @@ Every row *plan*, from the Fritzing netlist. Nothing here has been verified with
 | Sync switch | 32 | input, pull-up | "Motor Startpunkt", switch to GND |
 | Back switch | 33 | input, pull-up | Switch to GND |
 | Light sensor | 34 | input only, ADC1 | LDR from 3V3, R5 = 68 kΩ to GND |
-| Battery sense | 35 | input only, ADC1 | Divider, Bat R2 = 220 kΩ / Bat R1 = 100 kΩ — **but see §5** |
+| Battery sense | 35 | input only, ADC1 | Divider, Bat R2 = 220 kΩ / Bat R1 = 100 kΩ — correct on the board, mis-drawn in the plan, see §4 |
 
 **GPIO 18 takes a pull-down, not the pull-up the legacy sketch used.** The phototransistor feeds
 the pin from 3V3 with no emitter resistor, so the pin needs to be pulled *down* to have a low
@@ -93,43 +100,23 @@ Qi coil ─→ TP4056 ─┬─→ Li-ion cell
 The ESP32's own regulator makes 3V3, which feeds the TB6612's logic side, both IR parts, the
 light sensor and the eye LED chain.
 
-## 4. What the plan does not have yet
+## 4. Where the plan and the device are known to differ
 
-Each of these is a requirement the FSD already states, with nothing in the design answering it.
-
-| Missing | Required by |
+| Item | Status |
 | --- | --- |
-| **Tilt switch** — no such part in the plan | [F-20](FSD.md#f-20--switch-inputs), and §3.2 lists it as reused |
-| **Dock / charge state signal** — the TP4056's status outputs go nowhere | [HW-D5](FSD.md#hw-d5--power), which calls it required, not optional; [F-42](FSD.md#f-42--voice-assistant-pipeline) and [F-45](FSD.md#f-45--volume-and-quiet-hours) both branch on it |
-| **Separate motor rail with ≥ 470 µF at the driver** — Vmotor shares one net with the ESP32's VIN, and the design contains no capacitor at all | [HW-D5](FSD.md#hw-d5--power), "mandatory, from day one" |
-| **Microphone and amplifier** — neither exists in the plan; the speaker still hangs on the DFPlayer | [HW-D2](FSD.md#hw-d2--microphone), [HW-D3](FSD.md#hw-d3--speaker-and-amplifier) |
+| **Battery divider** | Correct on the board, **wrong in the drawing**. As drawn, Bat R1 sits across the cell and GPIO 35 hangs off the positive terminal through Bat R2 with no lower leg. The values give the real circuit away: 220 k over 100 k turns 4.2 V into 1.31 V. Drawing fix is to-do 1.2 |
+| **TB6612 STBY** | Unconnected in the drawing, and unknown on the board. Look first (to-do 2.2), then wire it if needed (4.4) |
+| **DFPlayer Mini** | Still in the drawing, dropped from the project. To-do 1.1 |
 
-## 5. Defects found in the plan
+Everything the build is *missing* against the FSD — tilt switch, dock signal, separate motor
+rail, microphone, amplifier — is section 4 of [hardware-todo.md](hardware-todo.md).
 
-Two things read as drawing slips rather than intent. Both are cheap to fix and expensive to
-discover later.
-
-**The battery divider does not divide.** As drawn, Bat R1 (100 kΩ) sits directly across the cell
-and Bat R2 (220 kΩ) runs from the positive terminal to GPIO 35, which has no path to ground. The
-pin would sit near cell potential — up to 4.2 V, outside the ADC range and above what the pin
-should see. The values give the intent away: 220 k over 100 k turns 4.2 V into 1.31 V, exactly
-the divider that was meant. The fix is one wire — Bat R1's upper end belongs on GPIO 35, not on
-the positive terminal.
-
-**The TB6612's STBY pin is unconnected.** It sits alone on its breadboard column. The driver
-stays in standby while STBY is low, so the motor would never turn. Either the breakout pulls it
-high itself — check the board, Adafruit's does not necessarily — or it needs a deliberate tie to
-3V3, or a GPIO if software wants to disable the driver. A GPIO is the better answer: it gives
-[F-72](FSD.md#f-72--motor-safety-limits) a hard cut that does not depend on the PWM pin behaving.
-
-Channel B of the TB6612 is entirely unused — a second motor output, free, if one ever helps.
-
-## 6. Measurements
+## 5. Measurements
 
 The bench prototype of [FSD §8.1](FSD.md#81-the-bench-prototype-m0) fills this section in. Until
 it does, the decisions that depend on these rows stay open.
 
-### 6.1 Motor and power ([HW-D5](FSD.md#hw-d5--power))
+### 5.1 Motor and power ([HW-D5](FSD.md#hw-d5--power))
 
 | Quantity | Value | Conditions |
 | --- | --- | --- |
@@ -142,7 +129,7 @@ it does, the decisions that depend on these rows stay open.
 | Qi receiver profile | — | 5 W (BPP) or 15 W (EPP) |
 | Battery temperature, continuous charge | — | Inside the closed enclosure — the ageing risk in HW-D5 |
 
-### 6.2 Camshaft ([F-10](FSD.md#f-10--motor-control-with-homing))
+### 5.2 Camshaft ([F-10](FSD.md#f-10--motor-control-with-homing))
 
 | Quantity | Value | Notes |
 | --- | --- | --- |
@@ -151,7 +138,7 @@ it does, the decisions that depend on these rows stay open.
 | Coast overshoot at running duty | — | Decides braking versus coasting in F-10 |
 | GPIO 18 pull direction | — | Confirms §2's reading of the phototransistor |
 
-### 6.3 Audio ([HW-D2](FSD.md#hw-d2--microphone), [HW-D3](FSD.md#hw-d3--speaker-and-amplifier))
+### 5.3 Audio ([HW-D2](FSD.md#hw-d2--microphone), [HW-D3](FSD.md#hw-d3--speaker-and-amplifier))
 
 | Quantity | Value | Conditions |
 | --- | --- | --- |
@@ -161,13 +148,13 @@ it does, the decisions that depend on these rows stay open.
 | Speaker DC resistance | — | Infers impedance |
 | TTS intelligibility, original speaker | — | Judgement, not a number: understandable or not |
 
-### 6.4 Eyes ([HW-D8](FSD.md#hw-d8--eye-leds))
+### 5.4 Eyes ([HW-D8](FSD.md#hw-d8--eye-leds))
 
 | Quantity | Value | Notes |
 | --- | --- | --- |
 | PWM dimming usable? | — | Smooth, and free of visible flicker |
 
-## 7. Cam position table
+## 6. Cam position table
 
 The named poses of [F-11](FSD.md#f-11--named-poses-and-animation-sequencer) are angles in encoder
 steps, measured against the real gearbox during M2. One row per pose, filled in empirically.
@@ -177,7 +164,7 @@ steps, measured against the real gearbox during M2. One row per pose, filled in 
 | `home` | — | New-in-box position: eyes and mouth open, ears up |
 | `sleep` | — | |
 
-## 8. Head space
+## 7. Head space
 
 [HW-D9](FSD.md#hw-d9--a-second-eye-colour-channel) needed two answers. The pin question is
 settled in §2: GPIOs are available. What remains is physical.
