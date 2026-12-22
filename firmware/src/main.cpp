@@ -1,44 +1,58 @@
-// ESP32 Furby — firmware entry point.
-//
-// This is the M1 build skeleton from F-02: it proves the toolchain, the pinned platform fork
-// and the local configuration path, and does nothing else. No GPIO is touched, because the
-// pin map is a product of the M0 bench measurements (docs/hardware.md).
-//
-// F-01 replaces the body of this file with WiFi, time, logging, OTA and the watchdog.
+// ESP32 Furby — firmware entry point. Wires the platform services together; behaviour lives in
+// lib/ (docs/FSD.md §6.3).
 
 #include <Arduino.h>
+#include <esp_task_wdt.h>
 
 #include "config.h"
+#include "furby_config/store.h"
+#include "furby_core/log.h"
 #include "furby_version.h"
+#include "platform/boot.h"
+#include "platform/network.h"
+#include "platform/storage.h"
 
 namespace {
 
-constexpr uint32_t kHeartbeatIntervalMs = 5000;
+constexpr const char* kTag = "main";
 
-uint32_t last_heartbeat_ms = 0;
+FlashStorage storage;
+furby::ConfigStore config_store(storage);
+furby::Settings settings;
+Network network;
+
+void serialLog(furby::LogLevel level, const char* tag, const char* message) {
+  static constexpr char kLetters[] = {'E', 'W', 'I', 'D'};
+  Serial.printf("[%8lu] %c %s: %s\n", static_cast<unsigned long>(millis()),
+                kLetters[static_cast<int>(level)], tag, message);
+}
+
+void reportIssues(const std::vector<furby::Issue>& issues) {
+  for (const furby::Issue& issue : issues) {
+    furby::logf(issue.error ? furby::LogLevel::kError : furby::LogLevel::kWarn, kTag, "%s: %s",
+                issue.key.c_str(), issue.message.c_str());
+  }
+}
 
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
-  delay(100);
+  furby::setLogSink(serialLog);
+  FURBY_LOGI(kTag, "esp32-furby %s on %s, %lu MB flash, last reset: %s", FURBY_VERSION,
+             ESP.getChipModel(), static_cast<unsigned long>(ESP.getFlashChipSize() >> 20),
+             boot::resetReason());
 
-  Serial.println();
-  Serial.printf("esp32-furby %s\n", FURBY_VERSION);
-  Serial.printf("host      %s\n", FURBY_HOSTNAME);
-  Serial.printf("chip      %s rev %u, %u core(s) @ %lu MHz\n", ESP.getChipModel(),
-                ESP.getChipRevision(), ESP.getChipCores(), (unsigned long)getCpuFrequencyMhz());
-  Serial.printf("flash     %lu bytes\n", (unsigned long)ESP.getFlashChipSize());
-  Serial.printf("free heap %lu bytes\n", (unsigned long)ESP.getFreeHeap());
-  Serial.println("skeleton build — no peripherals are driven yet");
+  boot::begin();
+  storage.begin();
+  if (!boot::safeMode()) reportIssues(config_store.loadSettings(settings));
+  network.begin([] {});
+  enableLoopWDT();
 }
 
 void loop() {
-  const uint32_t now = millis();
-  if (now - last_heartbeat_ms >= kHeartbeatIntervalMs) {
-    last_heartbeat_ms = now;
-    Serial.printf("[%lus] alive, free heap %lu bytes\n", (unsigned long)(now / 1000),
-                  (unsigned long)ESP.getFreeHeap());
-  }
+  const furby::Millis now = millis();
+  network.tick(now);
+  boot::tick(now, network.everConnected());
   delay(10);
 }

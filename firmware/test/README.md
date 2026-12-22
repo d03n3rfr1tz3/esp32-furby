@@ -7,12 +7,14 @@ pio test --project-dir firmware -e native
 ```
 
 It needs no ESP32 attached, and CI runs it on every push. The framework is Unity, which
-PlatformIO supplies.
+PlatformIO supplies. `-e native_sanitize` runs the same suite under the address and
+undefined-behaviour sanitizers, `-f test_motion` a single one.
 
 ## Layout
 
 One directory per suite, each named `test_*`, each with its own `main()`. PlatformIO builds
-and runs them separately, so a crash in one suite does not hide the others.
+and runs them separately, so a crash in one suite does not hide the others. `support/` holds the
+fakes they share, among them a gearbox with inertia, contact bounce and a hand that can block it.
 
 ## The convention that keeps tests possible
 
@@ -26,8 +28,7 @@ samples, and the quiet-hours schedule is a function of the clock. All of that be
 `lib/` and is testable here. Reading the pin does not.
 
 Where a module must talk to hardware, the test seam is an injected interface — the module
-takes something it can call, and the test passes a fake. That is a design constraint on the
-module, which is why it is written down before the first module exists.
+takes something it can call, and the test passes a fake.
 
 ## Reading a red run
 

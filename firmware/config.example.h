@@ -5,16 +5,18 @@
 //
 //     cp firmware/config.example.h firmware/config.h
 //
-// Values here are placeholders, not defaults worth keeping.
+// Only identity, credentials and the clock belong here. Pins, calibration, schedules and
+// behaviour are settings of the running device; see docs/commissioning.md.
 
 #pragma once
 
 // --- Identity ---------------------------------------------------------------------------
+// Host name, Wyoming satellite name and Home Assistant device name in one.
 
-#define FURBY_HOSTNAME "furby"
+#define FURBY_HOSTNAME "d03n3rFurby"
 
 // --- WiFi -------------------------------------------------------------------------------
-// Two networks, tried in order, with automatic reconnection (F-01). Leave the secondary
+// Two networks, tried in turn, with automatic reconnection (F-01). Leave the secondary
 // SSID empty to use only the primary.
 
 #define FURBY_WIFI_SSID_PRIMARY "your-ssid"
@@ -23,16 +25,22 @@
 #define FURBY_WIFI_SSID_SECONDARY ""
 #define FURBY_WIFI_PASS_SECONDARY ""
 
-// --- Over-the-air updates ---------------------------------------------------------------
+// --- Access to the device ---------------------------------------------------------------
+// For over-the-air updates, and for the web interface together with the user name "furby".
+// While this still reads "change-me", both stay switched off.
 
-#define FURBY_OTA_PASSWORD "change-me"
+#define FURBY_ADMIN_PASSWORD "change-me"
+
+// --- MQTT -------------------------------------------------------------------------------
+// The broker Home Assistant uses (ARCH-D4). Leave the host empty to run without.
+
+#define FURBY_MQTT_HOST ""
+#define FURBY_MQTT_PORT 1883
+#define FURBY_MQTT_USER ""
+#define FURBY_MQTT_PASS ""
 
 // --- Time -------------------------------------------------------------------------------
 // POSIX timezone string; the default is Central European Time with EU daylight saving.
 
 #define FURBY_NTP_SERVER "pool.ntp.org"
 #define FURBY_TIMEZONE "CET-1CEST,M3.5.0,M10.5.0/3"
-
-// Nothing beyond this point yet. Voice (ARCH-D2) gains its settings with F-42, and the
-// control and event transport has none until ARCH-D4 is resolved. A setting is added here
-// when the feature that reads it is built, not before.

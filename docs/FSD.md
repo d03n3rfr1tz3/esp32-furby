@@ -1,8 +1,7 @@
 # Functional Specification Document — ESP32 Furby
 
 **Project:** `esp32-furby` — a 1998 Furby refurbished with an ESP32 brain
-**Status:** Draft 2 — framework and transport decided, hardware decisions partly open
-**Last updated:** 2026-09-12
+**Status:** see the [feature overview](#91-overview-and-status); hardware decisions partly open
 
 ---
 
@@ -198,7 +197,7 @@ the encoding rule. Their raw timings are known; what they *mean* is not. See
 | [ARCH-D1](#51-arch-d1--firmware-framework) | Firmware framework | Custom firmware, no ESPHome |
 | [ARCH-D2](#52-arch-d2--home-assistant-voice-transport) | Voice transport | Wyoming satellite |
 | [ARCH-D3](#53-arch-d3--framework-flavour-and-toolchain) | Framework flavour and toolchain | PlatformIO + Arduino via `pioarduino` |
-| [ARCH-D4](#54-arch-d4--control-and-event-transport) | Control and event transport | **Open** — MQTT with HA discovery recommended |
+| [ARCH-D4](#54-arch-d4--control-and-event-transport) | Control and event transport | MQTT with Home Assistant discovery |
 
 ### 5.1 ARCH-D1 — Firmware framework
 
@@ -253,16 +252,14 @@ That fork is not optional and is load-bearing for
 
 ### 5.4 ARCH-D4 — Control and event transport
 
-**Open.** [ARCH-D2](#52-arch-d2--home-assistant-voice-transport) covers voice only, so a second
-transport carries the control surface and events of [§10](#10-home-assistant-interface).
+**MQTT with Home Assistant discovery.** [ARCH-D2](#52-arch-d2--home-assistant-voice-transport)
+covers voice only; MQTT carries the control surface and events of
+[§10](#10-home-assistant-interface). Entities appear in Home Assistant without an integration to
+write or maintain, and events become topics an automation can trigger on. It costs a dependency on
+the broker, which is Home Assistant's own.
 
-| Option | Assessment |
-| --- | --- |
-| **MQTT with Home Assistant discovery** *(recommended)* | Entities appear without writing a Home Assistant integration; events become topics; the legacy sketch already spoke MQTT. Adds a broker as a dependency. |
-| Custom Home Assistant integration over a private API | Full control over the entity model; a HACS component to write and maintain. |
-| REST on the device plus `rest_command` / template entities | No broker, but the entity model is hand-assembled in YAML and events need polling or webhooks. |
-
-Resolve before [M4](#8-milestones); [F-50](#f-50--mode-manager) is the first feature that needs it.
+The two alternatives lose on upkeep: a custom integration is a second code base to keep in step
+with Home Assistant, and REST needs a hand-assembled entity model plus polling or webhooks.
 
 ---
 
@@ -325,7 +322,7 @@ All modules are plain firmware modules under [ARCH-D1](#51-arch-d1--firmware-fra
 | `furby_audio` | Microphone capture + DSP, speaker output, volume | Own DSP after [B1](#b1-audio-dsp-parameters); ESP8266Audio for RTTTL and diagnostic tones |
 | `furby_assist` | Wyoming satellite server — TCP listener, discovery, event handling | New; reuses `furby_audio` for capture and playback |
 | `furby_persona` | Mode state, reaction table, idle behaviour, speak() entry point | Plain C++ |
-| `furby_link` | Control and event transport to Home Assistant | Per [ARCH-D4](#54-arch-d4--control-and-event-transport) — MQTT with discovery, recommended |
+| `furby_link` | Control and event transport to Home Assistant | MQTT with discovery ([ARCH-D4](#54-arch-d4--control-and-event-transport)) |
 
 **Transport split.** `furby_assist` carries voice and announcements
 ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)); `furby_link` carries the controls and
@@ -598,7 +595,7 @@ single-channel in M2 regardless; a second channel extends it rather than changin
 
 | ID | Milestone | Contents | Exit criterion |
 | --- | --- | --- | --- |
-| **M0** | Decisions & measurements | ARCH-D1/D2/D3 ✅, HW-D1/D4/D5/D6/D7/D8 ✅; remaining: ARCH-D4, HW-D2, HW-D3, HW-D9. Includes the **bench prototype** in [§8.1](#81-the-bench-prototype-m0) | All decisions resolved and recorded in §13, each measurement-gated one backed by a number from the bench |
+| **M0** | Decisions & measurements | ARCH-D1/D2/D3/D4 ✅, HW-D1/D4/D5/D6/D7/D8 ✅; remaining: HW-D2, HW-D3, HW-D9. Includes the **bench prototype** in [§8.1](#81-the-bench-prototype-m0) | All decisions resolved and recorded in §13, each measurement-gated one backed by a number from the bench |
 | **M1** | Foundation | F-01, F-02 | Device boots, is reachable, can be updated over the air |
 | **M2** | Motion | F-10, F-11, F-20, F-21, F-22 | The Furby homes, holds named poses, and reacts physically to touch |
 | **M3** | Audio & voice | F-40, F-41, F-42, F-45 | The Furby is a Wyoming satellite in Home Assistant and a full voice interaction works end to end, push-to-talk and docked wake word |
@@ -640,8 +637,41 @@ skeleton. Everything else in M1 waits until M0's numbers are in, because
 ## 9. Feature Catalogue
 
 Each feature: **Goal** — one sentence. **Description** — what it does. **Acceptance** — how we
-know it works. **Depends on** — prerequisites. A **Status** line appears only where a feature
-is no longer simply `planned`.
+know it works. **Depends on** — prerequisites.
+
+### 9.1 Overview and status
+
+⬜ planned · 🟨 partly implemented · 🟩 software complete, acceptance on the device outstanding ·
+✅ accepted
+
+|  | ID | Feature | Milestone | Outstanding |
+| :---: | --- | --- | --- | --- |
+| 🟩 | [F-01](#f-01--base-node) | Base node | M1 | Access-point power cycle, OTA update, ten minutes without WiFi |
+| ✅ | [F-02](#f-02--repository-layout-build-and-validation) | Repository layout, build and validation | M1 | — |
+| ⬜ | [F-10](#f-10--motor-control-with-homing) | Motor control with homing | M2 |  |
+| ⬜ | [F-11](#f-11--named-poses-and-animation-sequencer) | Named poses and animation sequencer | M2 |  |
+| ⬜ | [F-12](#f-12--talk-animation) | Talk animation | M4 |  |
+| ⬜ | [F-20](#f-20--switch-inputs) | Switch inputs | M2 |  |
+| ⬜ | [F-21](#f-21--light-sensor) | Light sensor | M2 |  |
+| ⬜ | [F-22](#f-22--eye-lighting) | Eye lighting | M2 |  |
+| ⬜ | [F-30](#f-30--infrared-receive) | Infrared receive | M6 |  |
+| ⬜ | [F-31](#f-31--infrared-transmit) | Infrared transmit | M6 |  |
+| ⬜ | [F-40](#f-40--audio-output-chain) | Audio output chain | M3 |  |
+| ⬜ | [F-41](#f-41--microphone-chain) | Microphone chain | M3 |  |
+| ⬜ | [F-42](#f-42--voice-assistant-pipeline) | Voice assistant pipeline | M3 |  |
+| ⬜ | [F-43](#f-43--mode-dependent-voice) | Mode-dependent voice | M4 |  |
+| ⬜ | [F-44](#f-44--assistant-state-feedback) | Assistant state feedback | M4 |  |
+| ⬜ | [F-45](#f-45--volume-and-quiet-hours) | Volume and quiet hours | M3 |  |
+| ⬜ | [F-50](#f-50--mode-manager) | Mode manager | M4 |  |
+| ⬜ | [F-51](#f-51--sensor-reaction-mapping) | Sensor reaction mapping | M4 |  |
+| ⬜ | [F-52](#f-52--idle-and-ambient-behaviour) | Idle and ambient behaviour | M4 |  |
+| ⬜ | [F-60](#f-60--phrase-catalogue) | Phrase catalogue | M5 |  |
+| ⬜ | [F-61](#f-61--speak-interface) | Speak interface | M5 |  |
+| ⬜ | [F-62](#f-62--events-to-home-assistant) | Events to Home Assistant | M5 |  |
+| ⬜ | [F-63](#f-63--diagnostics) | Diagnostics | M5 |  |
+| 🟩 | [F-70](#f-70--update-and-recovery) | Update and recovery | M6 | OTA from the normal state; recovery from a deliberately broken build |
+| ⬜ | [F-71](#f-71--quiet-hours-enforcement) | Quiet-hours enforcement | M6 |  |
+| ⬜ | [F-72](#f-72--motor-safety-limits) | Motor safety limits | M6 |  |
 
 ### Foundation
 
@@ -668,16 +698,12 @@ is no longer simply `planned`.
   The suite runs on the development machine, not the device, which puts a design constraint on
   every module that follows: hardware-independent logic lives in its own `lib/` module and does
   not include `Arduino.h`, so a test can link it directly. `firmware/test/README.md` holds the
-  convention.
+  convention. The same CI run checks formatting and static analysis (`scripts/lint.sh`), repeats
+  the suite under sanitizers and holds the firmware to a size budget.
 - **Acceptance:** a clean checkout builds; the test suite runs without an ESP32 attached; CI
   fails both on a deliberately broken build and on a failing test; no credentials are present
   in the repository.
 - **Depends on:** ARCH-D1, ARCH-D3.
-- **Status:** the layout, the pinned build, the host test suite and the CI job exist, and a
-  clean checkout compiles and tests green. What the firmware compiles is a skeleton that drives
-  no hardware — that is [F-01](#f-01--base-node)'s job, and it waits on M0. The suite is
-  likewise a harness with one smoke test: there is no behaviour to test until the first module
-  from [§6.3](#63-module-boundaries) exists.
 - **Milestone:** M1.
 
 ### Motion
@@ -1077,8 +1103,7 @@ This contract is carried by **two separate transports**, and it matters which on
   ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)). That gives an `assist_satellite`
   entity and a wake-word select — and nothing below.
 - **Everything below** — every control in §10.1 and every event in §10.2 — is carried by
-  `furby_link` over the transport still to be chosen in
-  [ARCH-D4](#54-arch-d4--control-and-event-transport).
+  `furby_link` over MQTT ([ARCH-D4](#54-arch-d4--control-and-event-transport)).
 
 ### 10.1 Exposed controls
 
@@ -1172,7 +1197,6 @@ deliberately emptied before sharing and stays that way.
 
 | ID | Decision | Blocks | Status |
 | --- | --- | --- | --- |
-| [ARCH-D4](#54-arch-d4--control-and-event-transport) | Control and event transport | F-50, F-62, F-63, §10 | Open — MQTT with HA discovery recommended; resolve before M4 |
 | [HW-D2](#hw-d2--microphone) | Original electret vs. MEMS microphone | F-41 | Open — measurement pending; estimate favours MEMS given HW-D7 |
 | [HW-D3](#hw-d3--speaker-and-amplifier) | Speaker and amplifier path | F-40 | Open — measurement pending; estimate favours original transducer + I²S amp |
 | [HW-D9](#hw-d9--a-second-eye-colour-channel) | A second eye colour channel | F-50 (colour as a mode signal) | Open — a GPIO is available; now gated only on space in the head. Resolve before M4 |
@@ -1212,6 +1236,7 @@ deliberately emptied before sharing and stays that way.
 | [ARCH-D1](#51-arch-d1--firmware-framework) | **Custom firmware**, no ESPHome — space budget for add-on modules and the audio stack decided it | 2026-09-07 |
 | [ARCH-D2](#52-arch-d2--home-assistant-voice-transport) | **Wyoming satellite** rather than the raw Assist WebSocket — above the `assist_satellite` feature ceiling, no token on the device, TTS as raw PCM | 2026-09-07 |
 | [ARCH-D3](#53-arch-d3--framework-flavour-and-toolchain) | **PlatformIO + Arduino-ESP32 3.x via the `pioarduino` platform fork** | 2026-09-07 |
+| [ARCH-D4](#54-arch-d4--control-and-event-transport) | **MQTT with Home Assistant discovery** for controls and events — no integration to maintain, the broker is already there | 2026-12-22 |
 | [HW-D1](#hw-d1--mcu-choice) | **ESP32 classic**, WROOM-class module — on hand, familiar, legacy pin map transfers; the S3 buys nothing once wake word runs server-side | 2026-09-07 |
 | [HW-D5](#hw-d5--power) | **Li-ion + wireless charging, mostly docked.** The battery is a peak buffer for motor inrush, not an energy store | 2026-09-07 |
 | [HW-D7](#hw-d7--wake-word-strategy) | **Two trigger modes by dock state:** docked → continuous stream with server-side wake word; undocked → push-to-talk. Phrase **"Hey Furby"** — "Ok Furby" would collide with "Ok Nabu" in the same room | 2026-09-07 |
@@ -1382,7 +1407,7 @@ noting so the bug is not reproduced.)
 | Legacy element | Why dropped |
 | --- | --- |
 | DFPlayer Mini + SD card samples | Replaced by live Home Assistant TTS |
-| MQTT topic scheme | The scheme is dropped; MQTT itself is the recommended transport in [ARCH-D4](#54-arch-d4--control-and-event-transport) |
+| MQTT topic scheme | The scheme is dropped; MQTT itself is the transport of [ARCH-D4](#54-arch-d4--control-and-event-transport) |
 | Hand-rolled WiFi scan/connect logic | Provided by the framework |
 | Daily scheduled restart | A workaround for leaks; NFR-5 requires fixing the cause instead |
 | `setCpuFrequencyMhz(80)` | Audio work needs the headroom |

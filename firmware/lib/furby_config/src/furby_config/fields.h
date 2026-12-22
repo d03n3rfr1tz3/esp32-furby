@@ -1,0 +1,56 @@
+// Self-description of `Settings`: one row per member. Persistence, validation and the web form
+// are all driven by this table, so a new setting is one struct member plus one row.
+#pragma once
+
+#include <ArduinoJson.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "furby_config/settings.h"
+
+namespace furby {
+
+enum class FieldType { kBool, kInt, kFloat, kEnum, kPin, kTimeOfDay };
+
+struct Field {
+  const char* key;  // "group.name", also the JSON key
+  FieldType type;
+  size_t offset;  // into Settings
+  float min;
+  float max;
+  const char* options;  // comma-separated names for kEnum, in enum order
+  const char* unit;
+  const char* help;
+  bool needs_restart;
+};
+
+struct Issue {
+  bool error;  // false: a warning, the configuration is still usable
+  std::string key;
+  std::string message;
+};
+
+const std::vector<Field>& settingsFields();
+const Field* findField(const char* key);
+
+// Sets one member from its JSON form. Returns an empty string or what was wrong with the value.
+std::string setField(Settings& settings, const Field& field, JsonVariantConst value);
+void writeField(const Settings& settings, const Field& field, JsonObject object);
+
+// The persisted form holds only what differs from the defaults, so a better default reaches a
+// device that never overrode it. Unknown or invalid entries are skipped and reported.
+void settingsToJson(const Settings& settings, JsonObject object, bool only_changed);
+std::vector<Issue> settingsFromJson(JsonObjectConst object, Settings& settings);
+
+// Checks that no single field can answer: shared pins, input-only pins, missing pins.
+std::vector<Issue> validateSettings(const Settings& settings);
+bool hasErrors(const std::vector<Issue>& issues);
+
+// "HH:MM" <-> minute of the day. `parse` returns -1 for anything else.
+std::string formatTimeOfDay(int32_t minute);
+int32_t parseTimeOfDay(const char* text);
+
+}  // namespace furby
