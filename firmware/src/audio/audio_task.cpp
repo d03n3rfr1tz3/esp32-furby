@@ -93,9 +93,11 @@ void play(const int16_t* block) {
   }
   // Without a working speaker the stream still runs at its natural pace, so that everything
   // waiting for its end carries on.
-  if (!speaker_works || !context.devices.speaker->write(block, kBlockSamples)) {
-    vTaskDelay(pdMS_TO_TICKS(kBlockMs));
+  if (speaker_works && !context.devices.speaker->write(block, kBlockSamples)) {
+    FURBY_LOGW(kTag, "speaker stopped taking data");
+    speaker_works = false;  // until the next time something is played
   }
+  if (!speaker_works) vTaskDelay(pdMS_TO_TICKS(kBlockMs));
 }
 
 void stopPlaying() {

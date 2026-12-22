@@ -951,8 +951,9 @@ know it works. **Depends on** — prerequisites.
   starting point: motor allowed 08:00–20:00, speech allowed 08:00–22:00, volume 75 % between
   09:00 and 19:00, 50 % at the shoulders and 25 % otherwise. Explicitly requested interactions
   (someone pressed the tummy and asked a question) must still work outside those windows, just
-  quietly — the restriction applies to *unprompted* output. So does a phrase the Furby itself
-  requests because someone touched it, such as the announcement of a new mode.
+  quietly — the restriction applies to *unprompted* output. A phrase the
+  Furby asks for because someone touched it, such as the announcement of a new mode, counts as
+  requested.
   The schedule is not the only gate: **dock state matters too**
   ([HW-D5](#hw-d5--power)). Docked, power is free and only the mechanical duty limit of
   [F-72](#f-72--motor-safety-limits) applies. Undocked, unprompted output should also be
