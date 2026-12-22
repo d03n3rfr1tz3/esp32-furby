@@ -1,0 +1,60 @@
+partdown 2
+part "Furby base" {
+  material "PETG"
+  color "#c9b79c"
+  made by print(walls: 4, infill: 25)
+  or made by print(process: "SLS"), material "PA12"
+
+  // rough: every size marked PLACEHOLDER is a stand-in until it is measured on the original battery compartment.
+  param base_w: length = 90 in 60..130 "PLACEHOLDER Outer width, left to right"
+  param base_d: length = 80 in 50..130 "PLACEHOLDER Outer depth, front to back"
+  param corner_r: length = 24 in 2..45 "PLACEHOLDER Corner radius"
+  param body_h: length = 24 in 10..60 "PLACEHOLDER Visible height, table to shell edge"
+  param step: length = 1.6 in 0.6..6 "PLACEHOLDER Shell wall that sits on the ledge, plus play"
+  param collar_h: length = 4 in 1..20 "PLACEHOLDER Height of the collar inside the shell"
+  param screw_x: length = 58 in 20..120 "PLACEHOLDER Screw spacing, left to right"
+  param screw_y: length = 50 in 20..120 "PLACEHOLDER Screw spacing, front to back"
+  param post_h: length = 24 in 5..80 "PLACEHOLDER Table to the face the screws clamp against"
+  param screw_d: length = 3.2 in 2..5 "PLACEHOLDER Screw clearance hole"
+  param head_d: length = 6.4 in 3..10 "PLACEHOLDER Screw head recess"
+  param head_depth: length = 14 in 1..60 "PLACEHOLDER Depth of the head recess"
+
+  param floor_t: length = 1.6 in 1..5 "Floor thickness, thin for wireless charging"
+  param wall: length = 2 in 1.2..4 "Collar wall"
+  let screws = grid(center: [0, 0], count: [2, 2], step: [screw_x, screw_y])
+  let post_d = head_d + 4
+
+  // The part you see below the fur, standing flat on the charger.
+  sketch outer_plan on xy { outline = rect(base_w, base_d, corner: corner_r) }
+  body = extrude(outer_plan, body_h)
+
+  // The collar slips inside the shell, and the ledge around it carries the shell's edge.
+  sketch collar_plan on body.top { outline = offset(rect(base_w, base_d, corner: corner_r), -step) }
+  collar = extrude(collar_plan, collar_h)
+
+  // One straight-sided cavity, so everything prints without supports and stays free for components.
+  sketch cavity_plan on collar.top { outline = offset(rect(base_w, base_d, corner: corner_r), -step - wall) }
+  cavity = cut(cavity_plan, depth: body_h + collar_h - floor_t)
+
+  // Screw posts, each tied to the side wall by a web.
+  sketch post_plan on xy {
+    dots = repeat(circle(d: post_d), at: screws)
+    webs = repeat(rect(base_w / 2, 3, center: [base_w / 4, 0]), at: [[screw_x / 2, screw_y / 2], [screw_x / 2, -screw_y / 2]])
+    inside = offset(rect(base_w, base_d, corner: corner_r), -step - wall / 2)
+    outline = (dots + webs + mirror(webs, across: y)) & inside
+  }
+  posts = extrude(post_plan, post_h)
+
+  // Screws go in from below, with their heads sunk so the base stands flat.
+  screw_holes = hole(body.bottom, at: screws, d: screw_d, counterbore_d: head_d, counterbore_depth: head_depth)
+
+  // Marks the beak side.
+  sketch front_plan on xy(floor_t) { words = text("FRONT", height: 5, font: bold, at: [0, -base_d / 2 + 12], align: center) }
+  front_mark = extrude(front_plan, 0.6)
+
+  // Keeps the squashed first layer from spreading past the outline.
+  foot_edge = chamfer(edges(body.bottom, body.sides), 0.8)
+
+  frame print_bed = place(body.bottom, at: [0, 0])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -592,6 +592,20 @@ Two things gate it, and neither is a matter of opinion:
 would use a colour distinction, and it is an M4 feature. [F-22](#f-22--eye-lighting) is built
 single-channel in M2 regardless; a second channel extends it rather than changing it.
 
+#### HW-D10 — Printed base
+
+**A 3D-printed base replaces the original battery compartment.** The Li-ion cell of
+[HW-D5](#hw-d5--power) makes the four-AA box obsolete, and its volume is the largest single space
+the build can gain. The base copies the original's interface to the body, so nothing else has to
+change and the original part can go back in.
+
+- **The underside is flat and thin** (1.6 mm in the template), because the Qi coil sits on it. The
+  final thickness follows from the receiver's rated distance.
+- **Which components go in is open.** The Qi receiver is first. The cell must not sit directly on
+  the coil — see the permanent-charging risk in [HW-D5](#hw-d5--power).
+- **The template's dimensions are placeholders** until `docs/hardware.md §8` is filled in. Source
+  and exports are in `enclosure/`.
+
 ---
 
 ## 8. Milestones
@@ -1146,6 +1160,7 @@ esp32-furby/
 │   ├── hardware-todo.md        ← rework, inspections and measurements still outstanding
 │   ├── SmartFurby.fzz          ← the circuit design the pin map is read from
 │   └── decisions/              ← one file per resolved decision, if they grow
+├── enclosure/                  ← printed base (HW-D10): parametric source and exports
 ├── firmware/                   ← PlatformIO project (ARCH-D3)
 │   ├── platformio.ini          ← pins the pioarduino platform fork; env `furby` + env `native`
 │   ├── include/
@@ -1218,6 +1233,7 @@ deliberately emptied before sharing and stays that way.
 | [HW-D8](#hw-d8--eye-leds) | **Red LEDs, one GPIO, on/off** — not addressable. The eyes carry a pattern, never a colour; F-22, F-44 and F-50 are written against that | 2026-09-08 |
 | [HW-D4](#hw-d4--motor-driver) | **Adafruit TB6612**, channel A, on the legacy three pins — a MOSFET bridge, which is what a battery rail needs. Its STBY pin goes on a GPIO. *Pin-level detail is from the circuit design, not yet from the board* | 2026-09-12 |
 | [HW-D6](#hw-d6--gpio-budget) | **The WROOM module suffices; no port expander.** The tilt switch and the dock signal go on the input-only GPIO36/39 with external pull-ups. *Rests on the same pin map* | 2026-09-12 |
+| [HW-D10](#hw-d10--printed-base) | **A 3D-printed base replaces the original battery compartment** and houses components, the Qi receiver first | 2026-12-22 |
 
 ---
 

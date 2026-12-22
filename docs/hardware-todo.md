@@ -34,6 +34,7 @@ No meter needed for most of these. Each closes or unblocks something.
 | 2.4 | **The Qi receiver** — 5 W (BPP) or 15 W (EPP)? | `hardware.md §5.1`, an open sub-question of [HW-D5](FSD.md#hw-d5--power) |
 | 2.5 | **Space left in the head**, alongside the IR pair, the light sensor and a microphone-to-be. Is a second LED reachable without taking the head further apart? | `hardware.md §7`. This is the **last gate on [HW-D9](FSD.md#hw-d9--a-second-eye-colour-channel)** — the GPIO is already available |
 | 2.6 | **Is there a MOSFET on the eye LEDs, and which part?** Q2 with a 10 kΩ gate pull-down says yes | `hardware.md §1`. Does not affect firmware; worth recording while the case is open |
+| 2.7 | **Measure the original battery compartment** with calipers, and photograph it from above, below and the side next to a ruler | `hardware.md §8`. Every size of the [printed base](../enclosure/README.md) is a placeholder until then |
 
 ## 3. At the bench — measurements
 

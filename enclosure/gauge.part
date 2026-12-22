@@ -1,0 +1,13 @@
+partdown 2
+part "Fit gauge" {
+  use base = part("base.part")
+  material "PLA"
+  color "#d97757"
+  made by print(walls: 3, infill: 20)
+
+  // A thin slice of the base around its ledge. Print it first to try outline, collar and screw spacing.
+  slice = import(base)
+  lower = cut(below: xy(base.body_h - 2))
+  frame print_bed = place(origin: [0, 0, base.body_h - 2], z: [0, 0, -1], x: [1, 0, 0])
+  frame seat = place(origin: [0, 0, base.body_h - 2], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -173,3 +173,28 @@ settled in §2: GPIOs are available. What remains is physical.
 | --- | --- |
 | Space left in the head, alongside the IR pair, the light sensor and the microphone | — |
 | Is a second LED reachable without disassembling the head further? | — |
+
+## 8. Base
+
+The printed base of [HW-D10](FSD.md#hw-d10--printed-base) copies the interface of the original
+battery compartment. Every value below is a parameter of [`base.part`](../enclosure/base.part),
+which holds a placeholder until the row is filled in. All lengths in mm.
+
+| Quantity | Parameter | Value |
+| --- | --- | --- |
+| Outer width, left to right | `base_w` | — |
+| Outer depth, front to back | `base_d` | — |
+| Outline: corner radius, or a traced shape if it is not a rounded rectangle | `corner_r` | — |
+| Visible height, table to shell edge | `body_h` | — |
+| Ledge width: thickness of the shell wall that sits on it, plus play | `step` | — |
+| Depth the part reaches into the shell | `collar_h` | — |
+| Screw spacing, left to right / front to back | `screw_x`, `screw_y` | — |
+| Height of the face the screws clamp against | `post_h` | — |
+| Screw shank and head diameter, head recess depth | `screw_d`, `head_d`, `head_depth` | — |
+
+| Question | Answer |
+| --- | --- |
+| How is the original held — number and position of screws, clips, ledge? | — |
+| Does the body rock against this part, and what has to stay clear of it? | — |
+| What else is mounted on it: feet, spring, reset button, fur edge? | — |
+| Free height above the floor before the mechanics begin | — |
