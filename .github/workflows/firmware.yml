@@ -50,6 +50,49 @@ jobs:
       - run: pip install -r scripts/requirements.txt
       - run: pio test --project-dir firmware -e ${{ matrix.env }}
 
+  simulate:
+    name: Simulator tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - run: pio run --project-dir firmware -e simulator
+      - name: Leave room for the thread sanitizer's shadow memory
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - run: pytest -n auto
+
+  home-assistant:
+    name: Home Assistant package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: homeassistant/tests/requirements.txt
+      - run: pip install -r homeassistant/tests/requirements.txt
+      - run: pytest
+        working-directory: homeassistant/tests
+
+  benchmark:
+    name: Benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - run: pio test --project-dir firmware -e bench -vv
+
   build:
     name: Build firmware
     runs-on: ubuntu-latest

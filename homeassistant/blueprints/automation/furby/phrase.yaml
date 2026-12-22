@@ -1,0 +1,51 @@
+blueprint:
+  name: Furby comments on an event
+  description: >-
+    Whenever something happens, the Furby says a line from its catalogue. When it happens again
+    within ten minutes, it uses the escalated line, if there is one.
+  domain: automation
+  homeassistant:
+    min_version: 2025.4.0
+  input:
+    event:
+      name: When
+      description: The door bell rings, the washing machine is done, …
+      selector:
+        trigger:
+    condition:
+      name: Only if
+      default: []
+      selector:
+        condition:
+    phrase:
+      name: Phrase
+      description: An event from the catalogue in packages/furby.yaml, for example DoorBell.
+      selector:
+        text:
+    animation:
+      name: Movement
+      default: ""
+      selector:
+        select:
+          custom_value: true
+          options: ["", blink, nod, shake, yawn, dance, startle, sneeze, giggle]
+    pause:
+      name: Pause
+      description: Ignore the event for this long after commenting on it.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3600
+          unit_of_measurement: s
+mode: single
+max_exceeded: silent
+triggers: !input event
+conditions: !input condition
+actions:
+  - action: script.furby_phrase
+    data:
+      phrase: !input phrase
+      animation: !input animation
+  - delay:
+      seconds: !input pause

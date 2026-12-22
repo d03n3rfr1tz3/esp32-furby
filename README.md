@@ -31,7 +31,8 @@ scripts/lint.sh                                  # formatting and static analysi
 
 `firmware/config.h` holds every credential and is git-ignored. It never gets committed.
 
-The unit tests need no ESP32 attached; CI runs them on every push alongside the build.
+None of the tests needs an ESP32; CI runs them on every push alongside the build. The whole
+behaviour also runs as a simulator on Linux, including the web page.
 [firmware/test/README.md](firmware/test/README.md) explains the layout and the design
 convention that keeps logic testable off the device.
 
@@ -41,8 +42,10 @@ convention that keeps logic testable off the device.
   measurements taken on the real device. Anything the FSD marks "to be measured" is answered
   here. The circuit it derives from is [docs/SmartFurby.fzz](docs/SmartFurby.fzz), a Fritzing
   design.
-- **[docs/commissioning.md](docs/commissioning.md)** — first flash, configuration and
-  recovery.
+- **[docs/commissioning.md](docs/commissioning.md)** — from the first flash to a calibrated
+  Furby, and what to do when something goes wrong.
+- **[homeassistant/README.md](homeassistant/README.md)** — the phrase catalogue, scripts and
+  blueprint for Home Assistant.
 - **[docs/hardware-todo.md](docs/hardware-todo.md)** — what still has to be done to the physical
   device: circuit rework, things to look at with the case open, and the bench measurements the
   open decisions wait on.
