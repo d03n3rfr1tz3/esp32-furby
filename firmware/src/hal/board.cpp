@@ -93,7 +93,8 @@ void Board::beginIr() {
   const furby::Settings::Pins& pins = settings_.pins;
   if (pins.ir_tx != kNoPin) {
     ir_tx_ready_ = rmtInit(pins.ir_tx, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, kRmtHz) &&
-                   rmtSetCarrier(pins.ir_tx, true, false, settings_.ir.carrier_hz, kIrCarrierDuty);
+                   rmtSetCarrier(pins.ir_tx, settings_.ir.carrier_hz > 0, false,
+                                 std::max<int32_t>(settings_.ir.carrier_hz, 1), kIrCarrierDuty);
     if (!ir_tx_ready_) FURBY_LOGE(kTag, "infrared transmitter failed to start");
   }
   if (pins.ir_rx != kNoPin) {

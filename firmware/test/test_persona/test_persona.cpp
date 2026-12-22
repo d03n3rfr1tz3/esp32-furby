@@ -76,8 +76,8 @@ void test_poking_is_rate_limited() {
 void test_different_triggers_share_the_minimum_gap() {
   ReactionTable table;
   TEST_ASSERT_NOT_NULL(table.match("tummy.press", Mode::kNormal, 0));
-  TEST_ASSERT_NULL(table.match("tilt.press", Mode::kNormal, 1000));
-  TEST_ASSERT_NOT_NULL(table.match("tilt.press", Mode::kNormal, 1500));
+  TEST_ASSERT_NULL(table.match("tilt.tipped", Mode::kNormal, 1000));
+  TEST_ASSERT_NOT_NULL(table.match("tilt.tipped", Mode::kNormal, 1500));
 }
 
 void test_infrared_falls_back_to_any() {
@@ -110,7 +110,7 @@ void test_bad_tables_are_refused_and_change_nothing() {
        {R"({"on":"x"})", R"([{}])", R"([{"on":5}])", R"([{"on":"a","mode":"sad"}])",
         R"([{"on":"a","eyes":"green"}])", R"([{"on":"a","ir":"bonjour"}])",
         R"([{"on":"a","cooldown_ms":-1}])", R"([{"on":"a","animation":"Bad Name"}])",
-        R"([{"on":"a","set_mode":"other"}])", R"([5])"}) {
+        R"([{"on":"a","set_mode":"other"}])", R"([{"on":"a","sound":"beep"}])", R"([5])"}) {
     TEST_ASSERT_TRUE_MESSAGE(!load(table, bad).empty(), bad);
   }
   TEST_ASSERT_NOT_NULL(table.match("tummy.press", Mode::kNormal, 0));
@@ -180,13 +180,14 @@ void test_sleeps_in_the_dark_and_wakes_with_light_or_touch() {
     TEST_ASSERT_NULL(idle.tick(now, situation));
   }
   TEST_ASSERT_TRUE(idle.disturb(600000));  // touched in the dark
-  TEST_ASSERT_EQUAL_STRING("wake_up", idle.tick(600100, situation));
+  TEST_ASSERT_EQUAL_STRING("wake_up", idle.tick(600800, situation));
   TEST_ASSERT_FALSE(idle.asleep());
-  TEST_ASSERT_NULL(idle.tick(600200, situation));  // and does not doze off at once
+  TEST_ASSERT_NULL(idle.tick(600900, situation));  // and does not doze off at once
   situation.dark_for += 61000;
   TEST_ASSERT_EQUAL_STRING("fall_asleep", idle.tick(661000, situation));
   situation.dark_for = 0;
-  TEST_ASSERT_EQUAL_STRING("wake_up", idle.tick(661100, situation));
+  TEST_ASSERT_NULL(idle.tick(661100, situation));
+  TEST_ASSERT_EQUAL_STRING("wake_up", idle.tick(661900, situation));
 }
 
 void test_sleep_pose_waits_for_permission_to_move() {

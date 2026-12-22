@@ -65,6 +65,9 @@ state at all. The legacy value was never exercised — the cam sensor was only e
 is wrong rather than outdated. Confirm the phototransistor's orientation on the bench before
 trusting the direction.
 
+GPIO 25 and 26 are also the only outputs of the internal DAC. The DAC variant of
+[HW-D3](FSD.md#hw-d3--speaker-and-amplifier) therefore means moving a switch.
+
 The four switches all sit on pull-up-capable pins, which GPIO 34–39 are not. That is not an
 accident worth undoing.
 

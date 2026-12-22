@@ -16,6 +16,16 @@ One directory per suite, each named `test_*`, each with its own `main()`. Platfo
 and runs them separately, so a crash in one suite does not hide the others. `support/` holds the
 fakes they share, among them a gearbox with inertia, contact bounce and a hand that can block it.
 
+| Beyond the unit tests | Command | What it covers |
+| --- | --- | --- |
+| Benchmarks, `test_bench` | `pio test --project-dir firmware -e bench -vv` | Code that runs continuously, against loose limits |
+| Simulator | `pio run --project-dir firmware -e simulator`, then `pytest` | The whole firmware minus `src/` as a Linux program with a simulated gearbox, driven by the official Wyoming client. Built with the thread sanitizer |
+| Web page | `python firmware/simulator/serve.py` | The device's page on `http://localhost:8080`, backed by the simulator, for trying out by hand |
+| Home Assistant package | See [homeassistant/README.md](../../homeassistant/README.md#tests) | Scripts and catalogue in a real Home Assistant core |
+
+Host benchmarks catch a change that makes something many times slower. How long things take on the
+ESP32 is in the device's diagnostics: audio time per block, loop time, free heap and stack.
+
 ## The convention that keeps tests possible
 
 **Hardware-independent logic goes into `lib/<module>/` and does not include `Arduino.h`.**

@@ -112,11 +112,12 @@ bool Playback::render(int16_t* out, size_t count) {
       out[done + i] = clip16(mix[i] * gain_ * 32767.0f);
     }
     if (spoken > 0) {
-      loudness = std::max(loudness, std::sqrt(energy / static_cast<float>(n)) * gain_);
+      // Of the voice itself: a quiet Furby moves its mouth as much as a loud one, a mute one not.
+      loudness = std::max(loudness, std::sqrt(energy / static_cast<float>(n)));
     }
     done += n;
   }
-  loudness_ = loudness;
+  loudness_ = gain_ > 0 ? loudness : 0;
   return audible || speaking();
 }
 

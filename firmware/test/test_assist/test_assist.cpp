@@ -328,14 +328,18 @@ void test_wake_word_run_is_renewed_and_backs_off() {
   rig.receive("detect");
   rig.run(61000);
   TEST_ASSERT_EQUAL(2, rig.count("run-pipeline"));
+  rig.receive("detect");
+  rig.port.renewWakeWord();
+  rig.run(1000);
+  TEST_ASSERT_EQUAL(3, rig.count("run-pipeline"));
   rig.receive("error", R"({"code":"wake-provider-missing"})");
   rig.run(4000);
-  TEST_ASSERT_EQUAL(2, rig.count("run-pipeline"));
-  rig.run(2000);
   TEST_ASSERT_EQUAL(3, rig.count("run-pipeline"));
+  rig.run(2000);
+  TEST_ASSERT_EQUAL(4, rig.count("run-pipeline"));
   rig.receive("error", R"({"code":"wake-provider-missing"})");
   rig.run(8000);
-  TEST_ASSERT_EQUAL(3, rig.count("run-pipeline"));
+  TEST_ASSERT_EQUAL(4, rig.count("run-pipeline"));
   TEST_ASSERT_EQUAL_STRING("", rig.lastError().c_str());  // not worth an error signal
 }
 
@@ -483,6 +487,19 @@ void test_interrupt_makes_room_for_an_alarm() {
   rig.receive("audio-stop");
   rig.run(1000);
   TEST_ASSERT_EQUAL(2, rig.count("played"));
+}
+
+void test_interrupt_during_a_question_turns_the_next_audio_into_an_announcement() {
+  Rig rig;
+  rig.port.pressToTalk();
+  rig.run(100);
+  rig.receive("transcribe");
+  rig.receive("voice-stopped");
+  rig.port.interrupt();
+  rig.run(16);
+  rig.expect(AssistState::kIdle);
+  rig.startAudio();
+  rig.expect(AssistState::kAnnouncing);
 }
 
 void test_broken_off_stream_does_not_hang() {
@@ -662,6 +679,7 @@ int main() {
   RUN_TEST(test_suppressed_announcement_is_acknowledged_silently);
   RUN_TEST(test_answers_are_not_subject_to_the_announcement_gate);
   RUN_TEST(test_interrupt_makes_room_for_an_alarm);
+  RUN_TEST(test_interrupt_during_a_question_turns_the_next_audio_into_an_announcement);
   RUN_TEST(test_broken_off_stream_does_not_hang);
   RUN_TEST(test_unsupported_audio_is_an_error);
   RUN_TEST(test_signs_of_life_during_long_playback);

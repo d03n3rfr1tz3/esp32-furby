@@ -37,6 +37,8 @@ class AssistPort {
   // announcement gets through.
   void interrupt() { interrupt_ = true; }
   void setWakeWordWanted(bool wanted) { wake_wanted_ = wanted; }
+  // Home Assistant ends the current run without a word when it switches pipelines.
+  void renewWakeWord() { renew_ = true; }
   void setAnnouncementsAllowed(bool allowed) { announcements_allowed_ = allowed; }
   std::optional<AssistEvent> nextEvent() { return events_.pop(); }
   AssistState state() const { return state_; }
@@ -44,6 +46,7 @@ class AssistPort {
 
   bool takeTalk() { return talk_.exchange(false); }
   bool takeInterrupt() { return interrupt_.exchange(false); }
+  bool takeRenewal() { return renew_.exchange(false); }
   bool wakeWordWanted() const { return wake_wanted_; }
   bool announcementsAllowed() const { return announcements_allowed_; }
   void setWakeWordActive(bool active) { wake_active_ = active; }
@@ -59,6 +62,7 @@ class AssistPort {
   std::atomic<bool> talk_{false};
   std::atomic<bool> interrupt_{false};
   std::atomic<bool> wake_wanted_{false};
+  std::atomic<bool> renew_{false};
   std::atomic<bool> announcements_allowed_{false};
   std::atomic<bool> wake_active_{false};
   std::atomic<AssistState> state_{AssistState::kOffline};

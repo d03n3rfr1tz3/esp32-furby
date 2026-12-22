@@ -19,6 +19,7 @@ struct Reaction {
   std::optional<Mode> mode;  // empty: every mode without a row of its own
   std::string animation;
   std::string phrase;  // what Home Assistant is asked to say
+  std::string sound;   // RTTTL, played locally; needs no Home Assistant
   std::optional<EyePattern> eyes;
   Millis eyes_ms = 1500;
   int ir = -1;           // message to send
@@ -28,7 +29,8 @@ struct Reaction {
 
 // A stored document replaces the built-in table as a whole:
 //   [ { "on": "back.stroke", "mode": "cute", "animation": "giggle", "eyes": "slow_pulse",
-//       "eyes_ms": 2000, "phrase": "", "ir": "", "set_mode": "", "cooldown_ms": 5000 } ]
+//       "eyes_ms": 2000, "phrase": "", "sound": "", "ir": "", "set_mode": "", "cooldown_ms": 5000 }
+//       ]
 class ReactionTable {
  public:
   ReactionTable();

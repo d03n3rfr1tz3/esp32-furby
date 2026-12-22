@@ -37,7 +37,7 @@ class IdleBehaviour {
   Timer next_;
   bool asleep_ = false;
   bool lying_down_ = false;  // asleep, but could not move into the pose yet
-  bool getting_up_ = false;
+  Timer get_up_;             // a moment after whatever woke it, so as not to cut that short
   Timer stay_awake_;
 };
 

@@ -8,6 +8,7 @@
 
 #include "config.h"
 #include "furby_core/log.h"
+#include "platform/boot.h"
 
 namespace {
 
@@ -38,7 +39,8 @@ bool Network::adminEnabled() {
   return strlen(FURBY_ADMIN_PASSWORD) > 0 && strcmp(FURBY_ADMIN_PASSWORD, "change-me") != 0;
 }
 
-void Network::begin(std::function<void()> on_update) {
+void Network::begin(uint16_t wyoming_port, std::function<void()> on_update) {
+  wyoming_port_ = wyoming_port;
   on_update_ = std::move(on_update);
   WiFi.persistent(false);
   WiFi.setHostname(FURBY_HOSTNAME);
@@ -81,7 +83,7 @@ void Network::tick(furby::Millis now) {
     case furby::LinkSupervisor::Action::kRestart:
       FURBY_LOGE(kTag, "network lost for too long, restarting");
       if (on_update_) on_update_();
-      ESP.restart();
+      boot::restart();
       break;
   }
   if (connected && adminEnabled()) ArduinoOTA.handle();
@@ -97,6 +99,7 @@ void Network::startServices() {
       FURBY_LOGI(kTag, "update started");
       if (on_update_) on_update_();
     });
+    ArduinoOTA.onProgress([](unsigned, unsigned) { feedLoopWDT(); });
     ArduinoOTA.onError([](ota_error_t error) {
       FURBY_LOGE(kTag, "update failed (%d), restarting", static_cast<int>(error));
       ESP.restart();  // the hardware was put to rest; start over with the working image
@@ -106,6 +109,7 @@ void Network::startServices() {
     FURBY_LOGW(kTag, "FURBY_ADMIN_PASSWORD is not set: no updates, no web interface");
     MDNS.begin(FURBY_HOSTNAME);
   }
+  if (wyoming_port_ != 0) MDNS.addService("wyoming", "tcp", wyoming_port_);
 }
 
 int Network::rssi() const { return WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0; }

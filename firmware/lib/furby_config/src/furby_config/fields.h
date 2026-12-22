@@ -45,6 +45,10 @@ void writeField(const Settings& settings, const Field& field, JsonObject object)
 void settingsToJson(const Settings& settings, JsonObject object, bool only_changed);
 std::vector<Issue> settingsFromJson(JsonObjectConst object, Settings& settings);
 
+// Takes over every member that may change while the firmware runs. Returns true when others
+// differ, which take effect with the next restart.
+bool applyLiveFields(const Settings& from, Settings& to);
+
 // Checks that no single field can answer: shared pins, input-only pins, missing pins.
 std::vector<Issue> validateSettings(const Settings& settings);
 bool hasErrors(const std::vector<Issue>& issues);

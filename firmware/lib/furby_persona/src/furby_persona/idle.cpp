@@ -6,6 +6,8 @@ namespace furby {
 namespace {
 
 // Mostly blinks; everything else would wear out its charm and the gearbox.
+constexpr Millis kGetUpDelayMs = 800;
+
 constexpr const char* kIdleAnimations[] = {"blink", "blink", "blink", "blink", "blink",
                                            "blink", "blink", "nod",   "shake", "yawn"};
 
@@ -18,7 +20,7 @@ const char* IdleBehaviour::tick(Millis now, const Situation& situation) {
       situation.dark_for >= sleep_after) {
     asleep_ = true;
     lying_down_ = true;
-    getting_up_ = false;
+    get_up_.cancel();
   } else if (asleep_ && situation.dark_for == 0) {
     disturb(now);
   }
@@ -33,8 +35,8 @@ const char* IdleBehaviour::tick(Millis now, const Situation& situation) {
     lying_down_ = false;
     return "fall_asleep";
   }
-  if (getting_up_) {
-    getting_up_ = false;
+  if (get_up_.armed()) {
+    if (!get_up_.fire(now)) return nullptr;
     scheduleNext(now, situation);
     return "wake_up";
   }
@@ -47,9 +49,10 @@ const char* IdleBehaviour::tick(Millis now, const Situation& situation) {
 bool IdleBehaviour::disturb(Millis now) {
   next_.cancel();
   stay_awake_.arm(now, static_cast<Millis>(config_.sleep_after_dark_s) * 1000);
+  if (get_up_.armed()) get_up_.arm(now, kGetUpDelayMs);
   if (!asleep_) return false;
   asleep_ = false;
-  getting_up_ = !lying_down_;  // it never lay down, so there is nothing to get up from
+  if (!lying_down_) get_up_.arm(now, kGetUpDelayMs);  // otherwise it never lay down
   lying_down_ = false;
   return true;
 }

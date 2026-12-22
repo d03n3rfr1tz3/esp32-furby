@@ -32,7 +32,8 @@
 #define FURBY_ADMIN_PASSWORD "change-me"
 
 // --- MQTT -------------------------------------------------------------------------------
-// The broker Home Assistant uses (ARCH-D4). Leave the host empty to run without.
+// The broker Home Assistant uses (ARCH-D4), by IP address or DNS name; `.local` names are not
+// resolved reliably. Leave the host empty to run without.
 
 #define FURBY_MQTT_HOST ""
 #define FURBY_MQTT_PORT 1883

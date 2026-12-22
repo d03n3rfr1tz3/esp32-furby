@@ -66,16 +66,20 @@ void Eyes::setFor(EyeLayer layer, EyePattern pattern, Millis now, Millis duratio
 }
 
 void Eyes::clear(EyeLayer layer) {
+  if (layer == EyeLayer::kRest) {
+    set(layer, EyePattern::kOff);
+    return;
+  }
   Slot& slot = slots_[static_cast<int>(layer)];
   slot.pattern.reset();
   slot.expiry.cancel();
 }
 
-EyePattern Eyes::pattern() const {
-  for (int i = kLayers - 1; i >= 0; --i) {
-    if (slots_[i].pattern.has_value()) return *slots_[i].pattern;
+EyeLayer Eyes::activeLayer() const {
+  for (int i = kLayers - 1; i > 0; --i) {
+    if (slots_[i].pattern.has_value()) return static_cast<EyeLayer>(i);
   }
-  return EyePattern::kOff;
+  return EyeLayer::kRest;
 }
 
 float Eyes::level(Millis now, float ceiling) {

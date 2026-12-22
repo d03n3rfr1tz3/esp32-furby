@@ -139,7 +139,8 @@ void SatelliteSession::tickRun() {
   if (waking) {
     if (!port_.wakeWordWanted()) {
       endRun();
-    } else if (run_ == Run::kActive && elapsed(now_, run_since_) >= kWakeRenewMs) {
+    } else if (run_ == Run::kActive &&
+               (port_.takeRenewal() || elapsed(now_, run_since_) >= kWakeRenewMs)) {
       endRun();
       requestRun(Stage::kWake);
     }
@@ -186,6 +187,10 @@ void SatelliteSession::onInterrupt() {
     played_due_ = false;
     send("played");
     finishInteraction();
+  } else if (state_ == AssistState::kListening || state_ == AssistState::kThinking) {
+    // What comes next is not the answer to this.
+    endRun();
+    enter(AssistState::kIdle);
   }
 }
 

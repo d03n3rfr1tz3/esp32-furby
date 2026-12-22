@@ -13,7 +13,8 @@ class Network {
   Network();
 
   // `on_update` runs before an update is written; it must bring the hardware to rest.
-  void begin(std::function<void()> on_update);
+  // `wyoming_port` is announced for Home Assistant to find, unless it is 0.
+  void begin(uint16_t wyoming_port, std::function<void()> on_update);
   void tick(furby::Millis now);
 
   bool connected() const { return connected_; }
@@ -30,6 +31,7 @@ class Network {
   void startServices();
 
   furby::LinkSupervisor supervisor_;
+  uint16_t wyoming_port_ = 0;
   std::function<void()> on_update_;
   bool connected_ = false;
   bool ever_connected_ = false;

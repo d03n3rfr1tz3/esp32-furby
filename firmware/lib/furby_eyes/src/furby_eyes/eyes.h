@@ -16,10 +16,9 @@ std::optional<EyePattern> eyePatternFromString(const char* name);
 
 // Several parts of the firmware want the eyes at once. The highest active layer wins.
 enum class EyeLayer : uint8_t {
-  kMode,       // what the personality shows by default
-  kAssistant,  // listening, thinking, speaking, error
-  kReaction,   // short effects
-  kManual,     // switched from Home Assistant
+  kRest,       // what the personality shows by default, or what was switched by hand
+  kAssistant,  // listening, thinking, speaking
+  kReaction,   // short effects and error signals
 };
 
 class Eyes {
@@ -31,17 +30,18 @@ class Eyes {
   void setFor(EyeLayer layer, EyePattern pattern, Millis now, Millis duration);
   void clear(EyeLayer layer);
 
-  EyePattern pattern() const;
+  EyePattern pattern() const { return *slots_[static_cast<int>(activeLayer())].pattern; }
+  EyeLayer activeLayer() const;
   // Output level 0..1 at this moment, scaled to `ceiling` (the quiet-hours limit).
   float level(Millis now, float ceiling);
 
  private:
-  static constexpr int kLayers = 4;
+  static constexpr int kLayers = 3;
   struct Slot {
     std::optional<EyePattern> pattern;
     Timer expiry;
   };
-  Slot slots_[kLayers];
+  Slot slots_[kLayers] = {{EyePattern::kOff, {}}, {}, {}};  // the lowest is never empty
   EyePattern shown_ = EyePattern::kOff;
   Millis shown_since_ = 0;
   bool dimmable_ = false;

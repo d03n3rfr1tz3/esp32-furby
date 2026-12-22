@@ -130,7 +130,7 @@ const std::vector<Field>& settingsFields() {
       pin("pins.amp_enable", AT(pins.amp_enable), "Amplifier enable, high while playing"),
 
       flag("motion.enabled", AT(motion.enabled),
-           "Release the motor. Verify the pin map first: docs/commissioning.md"),
+           "Release the motor. Verify the pin map first: docs/commissioning.md", kRestart),
       flag("motion.home_on_boot", AT(motion.home_on_boot), "Find the sync switch after power-up"),
       flag("motion.inverted", AT(motion.inverted), "Swap the motor direction"),
       integer("motion.pwm_hz", AT(motion.pwm_hz), 1000, 40000, "Hz", "Motor PWM frequency",
@@ -356,6 +356,23 @@ std::vector<Issue> settingsFromJson(JsonObjectConst object, Settings& settings) 
     if (!problem.empty()) issues.push_back({true, field->key, std::move(problem)});
   }
   return issues;
+}
+
+bool applyLiveFields(const Settings& from, Settings& to) {
+  bool restart_needed = false;
+  for (const Field& field : settingsFields()) {
+    if (sameValue(from, to, field)) continue;
+    if (field.needs_restart) {
+      restart_needed = true;
+    } else if (field.type == FieldType::kBool) {
+      store(to, field.offset, boolAt(from, field.offset));
+    } else if (field.type == FieldType::kFloat) {
+      store(to, field.offset, floatAt(from, field.offset));
+    } else {
+      store(to, field.offset, intAt(from, field.offset));
+    }
+  }
+  return restart_needed;
 }
 
 std::string formatTimeOfDay(int32_t minute) {

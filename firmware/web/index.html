@@ -1,1 +1,303 @@
 <!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Furby</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --line: light-dark(#d5d0c8, #45413b);
+    --soft: light-dark(#f4f1ec, #26241f);
+    --accent: light-dark(#8a3d0c, #f0a062);
+    --bad: light-dark(#a81414, #ff8f85);
+    --good: light-dark(#1f6b2d, #86d694);
+  }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0 auto; max-width: 60rem; padding: 1rem; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1rem; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; }
+  nav { display: flex; flex-wrap: wrap; gap: .25rem; margin: 1rem 0; border-bottom: 1px solid var(--line); }
+  nav button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
+  nav button[aria-selected=true] { border-color: var(--accent); font-weight: 600; }
+  button, input, select, textarea {
+    font: inherit; color: inherit; background: var(--soft);
+    border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem;
+  }
+  button { cursor: pointer; }
+  button.main { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  button.stop { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  textarea { width: 100%; min-height: 24rem; font: 13px/1.4 ui-monospace, monospace; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .35rem .5rem .35rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 500; }
+  .row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .5rem 0; }
+  .scroll { overflow-x: auto; }
+  .hint { opacity: .75; font-size: .88rem; }
+  .changed { color: var(--accent); }
+  .bad { color: var(--bad); }
+  .good { color: var(--good); }
+  #message { min-height: 1.5rem; white-space: pre-line; position: sticky; top: 0; background: Canvas; }
+  summary { cursor: pointer; padding: .4rem 0; font-weight: 600; }
+  td input, td select { max-width: 8rem; }
+  td .value { white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Furby</h1>
+  <span id="summary" class="hint">connecting …</span>
+</header>
+<div id="message" role="status"></div>
+<nav id="tabs" role="tablist"></nav>
+<main id="content"></main>
+
+<script>
+const $ = id => document.getElementById(id);
+const JOGS = [-100, -20, -5, -1, 1, 5, 20, 100];
+let status = {};
+let tab = 'calibration';
+
+// Elements are built from text nodes only, so nothing stored on the device can become markup.
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key in node) node[key] = value;
+    else node.setAttribute(key, value);
+  }
+  node.append(...children.flat().filter(child => child != null));
+  return node;
+}
+
+function say(text, bad = false) {
+  $('message').textContent = text;
+  $('message').className = bad ? 'bad' : 'good';
+}
+
+async function call(method, path, body) {
+  const options = { method };
+  if (method !== 'GET') {
+    options.headers = { 'Content-Type': 'application/json' };
+    if (body !== undefined) options.body = typeof body === 'string' ? body : JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  const result = await response.json();
+  if (!response.ok) {
+    const issues = (result.issues || []).filter(i => i.error).map(i => `${i.key} ${i.message}`);
+    throw new Error(result.error || issues.join('\n') || `error ${response.status}`);
+  }
+  return result;
+}
+
+// Runs an action and reports how it went.
+async function attempt(action, success = '') {
+  try {
+    const result = await action();
+    say(success);
+    return result;
+  } catch (error) {
+    say(error.message, true);
+    return undefined;
+  }
+}
+
+const button = (label, action, className = '') => el('button', { onclick: action, className }, label);
+const act = (path, body, success) => () => attempt(() => call('POST', path, body), success);
+
+// --- calibration ---------------------------------------------------------------------------------
+
+async function showCalibration() {
+  const [poses, animations] = await Promise.all([call('GET', '/api/poses'), call('GET', '/api/animations')]);
+  const save = (name, extra = {}) => async () => {
+    await attempt(() => call('POST', '/api/pose', { name, ...extra }), `${name} saved`);
+    show('calibration');
+  };
+  const added = el('input', { placeholder: 'new_pose', ariaLabel: 'Name of a new pose' });
+  return [
+    el('h2', {}, 'Shaft'),
+    el('div', { className: 'row' },
+      button('Home', act('/api/motion', { action: 'home' }), 'main'),
+      button('Stop', act('/api/motion', { action: 'stop' }), 'stop'),
+      el('span', { id: 'position' })),
+    el('div', { className: 'row' },
+      JOGS.map(steps => button(steps > 0 ? `+${steps}` : `${steps}`, act('/api/motion', { jog: steps })))),
+    el('h2', {}, 'Poses'),
+    el('p', { className: 'hint' }, 'Jog until the Furby looks right, then save the position under its name. ' +
+      'Animations skip poses that have no position yet.'),
+    el('div', { className: 'scroll' }, el('table', {}, Object.entries(poses).map(([name, step]) => el('tr', {},
+      el('th', {}, name),
+      el('td', {}, step === null ? '–' : `${step}`),
+      el('td', {}, el('div', { className: 'row' },
+        button('Save here', save(name)),
+        step === null ? null : button('Go', act('/api/motion', { goto: step })),
+        step === null ? null : button('Clear', save(name, { step: null })))))))),
+    el('div', { className: 'row' }, added, button('Add here', () => save(added.value.trim())())),
+    el('h2', {}, 'Animations'),
+    el('div', { className: 'row' },
+      Object.keys(animations).map(name => button(name, act('/api/play', { animation: name })))),
+  ];
+}
+
+// --- settings ------------------------------------------------------------------------------------
+
+function editor(field) {
+  const props = { id: field.key, ariaLabel: field.key };
+  if (field.type === 'bool') return el('input', { ...props, type: 'checkbox', checked: field.value });
+  if (field.type === 'choice') {
+    const select = el('select', props, field.options.split(',').map(o => el('option', { value: o }, o)));
+    select.value = field.value;
+    return select;
+  }
+  if (field.type === 'time') return el('input', { ...props, type: 'time', value: field.value });
+  return el('input', { ...props, type: 'number', value: Number(field.value.toFixed(3)), min: field.min,
+    max: field.max, step: field.type === 'float' ? 'any' : 1 });
+}
+
+function valueOf(field) {
+  const input = $(field.key);
+  if (field.type === 'bool') return input.checked;
+  if (field.type === 'choice' || field.type === 'time') return input.value;
+  return input.value === '' ? null : Number(input.value);
+}
+
+async function showSettings() {
+  const fields = await call('GET', '/api/settings');
+  const groups = Map.groupBy ? Map.groupBy(fields, f => f.key.split('.')[0]) : new Map();
+  if (groups.size === 0) {
+    for (const f of fields) groups.set(f.key.split('.')[0], [...(groups.get(f.key.split('.')[0]) || []), f]);
+  }
+  const shown = new Map();  // what the form displays unedited, to send only what was changed
+  const save = async () => {
+    const changes = {};
+    for (const f of fields) if (valueOf(f) !== shown.get(f.key)) changes[f.key] = valueOf(f);
+    if (Object.keys(changes).length === 0) return say('Nothing changed.');
+    const result = await attempt(() => call('POST', '/api/settings', changes));
+    if (!result) return undefined;
+    say(result.restart_needed ? 'Saved. Some changes take effect after a restart.' : 'Saved and in effect.');
+    return show('settings', true);
+  };
+  const row = f => el('tr', {},
+    el('th', { className: String(f.value) === String(f.default) ? '' : 'changed' }, f.key.split('.')[1]),
+    el('td', {}, el('span', { className: 'value' }, editor(f), ' ', f.type === 'pin' ? '' : f.unit)),
+    el('td', { className: 'hint' }, `${f.help}. Default ${f.default}${f.restart ? '; needs a restart' : ''}`));
+  setTimeout(() => fields.forEach(f => shown.set(f.key, valueOf(f))));
+  return [
+    el('p', { className: 'hint' }, 'A pin of -1 means "not wired" and switches off what depends on it. ' +
+      'Highlighted names differ from the default.'),
+    [...groups].map(([name, members]) => el('details', { open: name === 'motion' },
+      el('summary', {}, name), el('div', { className: 'scroll' }, el('table', {}, members.map(row))))),
+    el('div', { className: 'row' }, button('Save', save, 'main'),
+      button('Restore all defaults', () => reset('settings'))),
+  ];
+}
+
+async function reset(name) {
+  if (!confirm(`Restore the defaults of ${name}? Your own values are lost.`)) return;
+  await attempt(() => call('DELETE', `/api/${name}`), 'Defaults restored.');
+  show(tab, true);
+}
+
+// --- behaviour -----------------------------------------------------------------------------------
+
+function documentEditor(name, content, hint) {
+  const area = el('textarea', { value: content, spellcheck: false, ariaLabel: name });
+  return [
+    el('h2', {}, name), el('p', { className: 'hint' }, hint), area,
+    el('div', { className: 'row' },
+      button('Save', () => attempt(() => call('PUT', `/api/${name}`, area.value), `${name} saved`), 'main'),
+      button('Restore defaults', () => reset(name))),
+  ];
+}
+
+// One entry per line keeps the documents readable.
+const lines = list => '[\n' + list.map(entry => '  ' + JSON.stringify(entry)).join(',\n') + '\n]';
+const members = object => '{\n' + Object.entries(object)
+  .map(([key, value]) => `  ${JSON.stringify(key)}: ${JSON.stringify(value)}`).join(',\n') + '\n}';
+
+async function showBehaviour() {
+  const [reactions, animations] = await Promise.all([call('GET', '/api/reactions'), call('GET', '/api/animations')]);
+  return [
+    ...documentEditor('reactions', lines(reactions), 'What a touch, a change of light or an infrared message leads to. ' +
+      'The entry for the current mode wins over the general one.'),
+    ...documentEditor('animations', members(animations), 'Sequences of poses with the time to hold each, in milliseconds.'),
+  ];
+}
+
+// --- status --------------------------------------------------------------------------------------
+
+async function showStatus() {
+  const table = values => el('div', { className: 'scroll' }, el('table', {},
+    Object.entries(values || {}).map(([k, v]) => el('tr', {}, el('th', {}, k.replaceAll('_', ' ')), el('td', {}, `${v ?? '–'}`)))));
+  const infrared = el('input', { value: 'hello1', ariaLabel: 'Infrared message' });
+  return [
+    el('div', { className: 'row' },
+      button('Test tone', act('/api/sound', {}, 'You should hear a rising tone.')),
+      infrared, button('Send infrared', () => act('/api/infrared', { message: infrared.value }, 'Sent.')()),
+      button('Restart', () => confirm('Restart the Furby?') && act('/api/restart', {}, 'Restarting …')())),
+    el('h2', {}, 'Configuration'),
+    (status.issues || []).length === 0 ? el('p', { className: 'good' }, 'No contradictions.')
+      : el('ul', {}, status.issues.map(i => el('li', { className: i.error ? 'bad' : '' }, `${i.key} ${i.message}`))),
+    el('h2', {}, 'State'), table(status.state),
+    el('h2', {}, 'Health'), table(status.health),
+  ];
+}
+
+function showSafeMode() {
+  return [
+    el('h2', {}, 'Safe mode'),
+    el('p', {}, 'The last starts all failed, so only the network is running. Restore the defaults of ' +
+      'whatever was changed last, or upload a working firmware, then restart.'),
+    el('div', { className: 'row' },
+      ['settings', 'poses', 'animations', 'reactions'].map(name => button(`Reset ${name}`,
+        () => attempt(() => call('DELETE', `/api/${name}`), `${name} reset`)))),
+    button('Restart', act('/api/restart', {}, 'Restarting …'), 'main'),
+  ];
+}
+
+// --- frame ---------------------------------------------------------------------------------------
+
+const TABS = {
+  calibration: ['Calibration', showCalibration], settings: ['Settings', showSettings],
+  behaviour: ['Behaviour', showBehaviour], status: ['Status', showStatus],
+};
+
+async function show(name, keepMessage = false) {
+  tab = name;
+  if (!keepMessage && name !== 'calibration') say('');
+  $('tabs').replaceChildren(...Object.entries(TABS).map(([key, [label]]) =>
+    el('button', { role: 'tab', ariaSelected: `${key === name}`, onclick: () => show(key) }, label)));
+  try {
+    const content = status.safe_mode ? showSafeMode() : await TABS[name][1]();
+    if (tab === name) $('content').replaceChildren(...content.flat(2).filter(c => c != null));
+    describePosition();
+  } catch (error) {
+    say(error.message, true);
+  }
+}
+
+function describePosition() {
+  const m = status.motion;
+  if (!m || !$('position')) return;
+  $('position').textContent = `${m.state}, ${m.homed ? `at step ${m.position}` : 'position unknown'}`;
+}
+
+async function refresh() {
+  try {
+    status = await call('GET', '/api/status');
+    $('summary').textContent = status.safe_mode ? 'safe mode'
+      : `${status.state.mode} · assistant ${status.state.assistant} · motor ${status.motion.state}` +
+        (status.restart_needed ? ' · restart needed' : '');
+    describePosition();
+  } catch {
+    $('summary').textContent = 'not reachable';
+  }
+}
+
+refresh().then(() => show(tab));
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

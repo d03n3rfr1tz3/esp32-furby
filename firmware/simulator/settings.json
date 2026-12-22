@@ -1,0 +1,15 @@
+{
+  "audio.mic": "i2s",
+  "audio.speaker": "i2s",
+  "audio.mic_gain_db": 0,
+  "pins.i2s_bclk": 21,
+  "pins.i2s_ws": 22,
+  "pins.i2s_din": 23,
+  "pins.i2s_dout": 5,
+  "pins.tilt": 36,
+  "pins.dock": 39,
+  "motion.enabled": true,
+  "behaviour.idle_enabled": false,
+  "behaviour.diagnostics_s": 5,
+  "voice.handover_ms": 100
+}
