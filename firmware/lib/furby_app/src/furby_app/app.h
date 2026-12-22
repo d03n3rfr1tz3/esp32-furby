@@ -155,7 +155,6 @@ class App {
 
   AssistState assist_state_ = AssistState::kOffline;
   Occasion voice_occasion_ = Occasion::kDirect;
-  Timer voice_change_;
   bool tummy_talks_ = false;  // the current press started a conversation
   Hint hint_;
   Timer awaited_phrase_;  // someone caused the Furby to ask for a phrase

@@ -215,7 +215,7 @@ constexpr Field kFields[] = {
             kRestart),
     integer("voice.think_timeout_s", AT(voice.think_timeout_s), 5, 120, "s",
             "Longest wait for an answer", kRestart),
-    integer("voice.handover_ms", AT(voice.handover_ms), 0, 3000, "ms",
+    integer("voice.handover_ms", AT(voice.handover_ms), 0, 600, "ms",
             "Pause between ending one pipeline run and starting the next", kRestart),
 
     flag("quiet.enabled", AT(quiet.enabled), "Enforce the schedule"),

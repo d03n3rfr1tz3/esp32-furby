@@ -1,5 +1,6 @@
 """The phrase logic of F-60 and the speak interface of F-61."""
 
+import asyncio
 import json
 import os
 import re
@@ -7,7 +8,7 @@ import shutil
 import time
 
 import pytest
-from conftest import MODE, ROOT, SATELLITE
+from conftest import MODE, PIPELINE, ROOT, SATELLITE
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     async_fire_mqtt_message,
@@ -101,6 +102,16 @@ async def test_voice_follows_the_mode(furby):
         await furby.call("furby_speak", message="Hallo")
         await furby.silence()
         assert furby.said[-1] == ("Hallo", voice)
+
+
+@pytest.mark.parametrize("script", ["furby_speak", "furby_alarm"])
+async def test_borrowed_voice_is_given_back(furby, script):
+    await furby.call(script, message="Hallo", mode="evil")
+    await furby.silence()
+    await asyncio.sleep(0.05)
+    assert furby.said == [("Hallo", "Furby evil")]
+    assert furby.hass.states.get(PIPELINE).state == "preferred"
+    assert furby.voice_changes == 2
 
 
 async def test_phrases_queue(furby):

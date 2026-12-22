@@ -45,7 +45,7 @@ class Capture {
   uint32_t overruns() const { return overruns_; }
 
  private:
-  // Enough to ride out a pipeline hand-over and a stalling WiFi link.
+  // Has to outlast the longest `voice.handover_ms`, or the start of a sentence is lost.
   static constexpr size_t kRingSamples = kSampleRate * 3 / 4;
 
   RingBuffer<int16_t> ring_;

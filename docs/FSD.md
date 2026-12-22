@@ -924,7 +924,10 @@ know it works. **Depends on** — prerequisites.
   by Home Assistant using different TTS voices or pitch settings. The device only communicates
   *which mode it is in*; the mapping from mode to voice lives in Home Assistant so it can be
   changed without a reflash. A voice belongs to an Assist pipeline, so there is one pipeline per
-  mode, and `script.furby_voice` selects it for the satellite.
+  mode, and `script.furby_voice` selects it for the satellite. A phrase may borrow another mode's
+  voice; afterwards the voice of the current mode returns. Changing the pipeline ends Home
+  Assistant's wake word run without a word, so an automation reports it (`set/voice_changed`) and
+  the device starts a new one.
 - **Acceptance:** the same sentence spoken in all three modes is audibly distinct; switching
   mode changes the voice of the very next utterance.
 - **Depends on:** F-42, F-50.

@@ -183,6 +183,8 @@ void test_announcements_follow_quiet_hours_and_alarms_do_not() {
   TEST_ASSERT_TRUE(rig.movedTo("lean_forward"));
   TEST_ASSERT_FALSE(rig.assist.announcementsAllowed());  // one alarm, one announcement
   rig.command("speak_hint", R"({"priority":"alarm"})");
+  rig.command("speak_hint", R"({"priority":"normal"})");  // from a phrase overtaken by the alarm
+  TEST_ASSERT_TRUE(rig.assist.announcementsAllowed());
   rig.run(20100);
   TEST_ASSERT_FALSE(rig.assist.announcementsAllowed());  // or none, if it never came
 }
@@ -213,8 +215,8 @@ void test_evil_mode_lights_the_eyes_persists_and_asks_for_its_phrase() {
   reborn.begin(rig.settings, 0);
   TEST_ASSERT_TRUE(reborn.mode() == Mode::kEvil);
   TEST_ASSERT_FALSE(rig.assist.takeRenewal());
-  rig.run(3000);
-  TEST_ASSERT_TRUE(rig.assist.takeRenewal());  // for the new voice
+  rig.command("voice_changed", "");
+  TEST_ASSERT_TRUE(rig.assist.takeRenewal());
   rig.command("mode", "normal");
   TEST_ASSERT_EQUAL_FLOAT(0, rig.hardware.eyes);
 }
@@ -513,6 +515,11 @@ void test_a_phrase_someone_asked_for_is_heard() {
   rig.run(20100);
   rig.hardware.setTime(23);
   rig.command("mode", "evil");  // an automation, while everyone sleeps
+  TEST_ASSERT_FALSE(rig.assist.announcementsAllowed());
+
+  rig.app.onMqttConnection(false);
+  rig.press(&Inputs::tongue, 1000);  // nobody hears the request, so nothing is awaited
+  rig.run(20);
   TEST_ASSERT_FALSE(rig.assist.announcementsAllowed());
 }
 

@@ -39,7 +39,7 @@ name of the phrase. Or call the scripts directly:
 | `script.furby_phrase` | A line of the catalogue: `phrase`, optionally `animation`, `serious`, `mode` |
 | `script.furby_speak` | Any text: `message`, optionally `animation`, `mode`. Waits for its turn and for a running conversation |
 | `script.furby_alarm` | The same, but interrupts and ignores quiet hours |
-| `script.furby_voice` | Selects the pipeline of a mode. An automation calls it on every mode change |
+| `script.furby_voice` | Selects the pipeline of a mode. Automations call it on every mode change and after a phrase in another voice |
 
 ```yaml
 action: script.furby_phrase

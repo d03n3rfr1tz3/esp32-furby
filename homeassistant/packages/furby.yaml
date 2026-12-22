@@ -312,7 +312,29 @@ automation:
       - trigger: state
         entity_id: select.d03n3rfurby_assistant
         from: unavailable
+      # A phrase may have been spoken as somebody else.
+      - trigger: state
+        entity_id: [script.furby_speak, script.furby_alarm]
+        to: "off"
+    conditions: >-
+      {{ is_state('script.furby_speak', 'off') and is_state('script.furby_alarm', 'off') }}
     actions:
       - action: script.furby_voice
         data:
           mode: "{{ states('select.d03n3rfurby_mode') }}"
+
+  - id: furby_voice_changed
+    alias: "Furby: listen again after a change of voice"
+    description: >-
+      Home Assistant stops listening for the wake word when the pipeline changes, and does not
+      tell the Furby.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: select.d03n3rfurby_assistant
+        not_to: [unavailable, unknown]
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: furby/d03n3rfurby/set/voice_changed
+          payload: ""

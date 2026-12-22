@@ -25,6 +25,7 @@ class Furby:
         self.hass = hass
         self.mqtt = mqtt
         self.said = []  # (text, pipeline)
+        self.voice_changes = 0
         self.speaking_time = 0
         self.playing = None
         hass.states.async_set(MODE, "normal")
@@ -54,6 +55,9 @@ class Furby:
         self.hass.states.async_set(SATELLITE, "idle")
 
     def _published(self, topic, payload, *_args, **_options):
+        if topic == "furby/d03n3rfurby/set/voice_changed":
+            self.voice_changes += 1
+            return
         assert topic == "furby/d03n3rfurby/set/speak_hint"
         if json.loads(payload)["priority"] == "alarm" and self.playing is not None:
             self.playing.set()
@@ -66,7 +70,8 @@ class Furby:
     @property
     def hints(self):
         """The hints sent ahead of the announcements."""
-        return [json.loads(call.args[1]) for call in self.mqtt.async_publish.call_args_list]
+        calls = [call.args for call in self.mqtt.async_publish.call_args_list]
+        return [json.loads(args[1]) for args in calls if args[0].endswith("/speak_hint")]
 
     async def call(self, script, **data):
         """Run one of the scripts without waiting for the speech to end."""

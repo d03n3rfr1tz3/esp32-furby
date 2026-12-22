@@ -16,7 +16,6 @@ constexpr Millis kHintLifeMs = 20000;  // rendering a long phrase takes its time
 constexpr const char* kErrorAnimation = "shake";
 constexpr Millis kErrorSignalMs = 2500;
 constexpr Millis kTimerSignalMs = 6000;
-constexpr Millis kVoiceChangeMs = 3000;  // Home Assistant has switched pipelines by then
 constexpr Millis kFlickerMs = 480;
 constexpr Millis kStateIntervalMs = 200;
 constexpr const char* kDocuments[] = {"settings", "poses", "animations", "reactions", "state"};
@@ -223,7 +222,6 @@ bool App::assistantBusy() const {
 void App::handleAssistant() {
   parts_.assist.setWakeWordWanted(power_.docked() && settings_.voice.wake_when_docked &&
                                   settings_.audio.mic != MicKind::kNone);
-  if (voice_change_.fire(now_)) parts_.assist.renewWakeWord();
   if (hint_.expiry.fire(now_)) hint_ = {};
   if (awaited_phrase_.expired(now_)) awaited_phrase_.cancel();
   parts_.assist.setAnnouncementsAllowed(hint_.alarm || awaited_phrase_.armed() ||
@@ -431,7 +429,6 @@ void App::setMode(Mode mode, Occasion occasion) {
   FURBY_LOGI(kTag, "mode %s", toString(mode));
   emit("mode_changed", toString(mode), data);
   requestPhrase("Mode", occasion);
-  voice_change_.arm(now_, kVoiceChangeMs);
 }
 
 // --- Home Assistant ----------------------------------------------------------------------------
@@ -442,7 +439,7 @@ void App::emit(const char* event, const std::string& type, const JsonDocument& d
 
 void App::requestPhrase(const char* phrase, Occasion occasion) {
   // What comes back is an announcement like any other. Asked for by a person, it is an answer.
-  if (occasion == Occasion::kDirect) awaited_phrase_.arm(now_, kHintLifeMs);
+  if (occasion == Occasion::kDirect && link_.online()) awaited_phrase_.arm(now_, kHintLifeMs);
   JsonDocument data;
   data["phrase"] = phrase;
   data["mode"] = toString(mode_);
@@ -510,6 +507,11 @@ bool App::handleCommand(const std::string& control, const std::string& payload) 
     onSpeakHint(payload);
     return true;
   }
+  if (control == "voice_changed") {
+    // Home Assistant ends the wake word run of the old pipeline without a word.
+    parts_.assist.renewWakeWord();
+    return true;
+  }
 
   // Everything else is a member of the schedule under its own name.
   const Field* field =
@@ -533,7 +535,9 @@ bool App::handleCommand(const std::string& control, const std::string& payload) 
 void App::onSpeakHint(const std::string& payload) {
   JsonDocument document;
   if (deserializeJson(document, payload) != DeserializationError::Ok) return;
-  hint_.alarm = document["priority"] == "alarm";
+  const bool alarm = document["priority"] == "alarm";
+  if (hint_.alarm && !alarm) return;  // the alarm is still on its way and must not lose its rank
+  hint_.alarm = alarm;
   hint_.animation = document["animation"] | "";
   hint_.expiry.arm(now_, kHintLifeMs);
   // Home Assistant refuses a second announcement until the first has been played.
