@@ -32,6 +32,8 @@ class Policy {
   void update(Millis now, const LocalTime& time, bool docked);
   Verdict decide(Occasion occasion) const;
 
+  // Whether the schedule allows speaking unprompted, leaving the ration aside.
+  bool speechHours() const;
   // Undocked, unprompted speech is rationed. Report every one that was let through.
   void unpromptedSpeechStarted() { last_unprompted_.arm(now_, unprompted_gap_); }
   // Idle movements are spread out by this factor.

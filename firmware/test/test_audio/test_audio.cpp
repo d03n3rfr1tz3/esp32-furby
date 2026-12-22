@@ -183,8 +183,8 @@ void test_writer_is_held_back_when_the_buffer_is_full() {
   TEST_ASSERT_EQUAL(0, playback.writeSpeech(bytes(pcm), 100));  // the audio task comes first
   playback.render(block, kBlockSamples);
   const size_t used = playback.writeSpeech(bytes(pcm), pcm.size() * 2);
-  TEST_ASSERT_GREATER_THAN(30000, used);
-  TEST_ASSERT_LESS_THAN(32001, used);
+  TEST_ASSERT_GREATER_THAN(15000, used);
+  TEST_ASSERT_LESS_THAN(16001, used);
   TEST_ASSERT_EQUAL(0, playback.writeSpeech(bytes(pcm), 100));
 }
 

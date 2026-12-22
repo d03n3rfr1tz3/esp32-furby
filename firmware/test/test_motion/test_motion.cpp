@@ -400,6 +400,26 @@ void test_counter_wrap_is_harmless() {
   TEST_ASSERT_EQUAL(416, motion.status().measured_steps);
 }
 
+// Talking reverses the shaft several times a second, faster than the stall timeout.
+void test_a_stall_is_found_across_reversals() {
+  Rig rig;
+  rig.config.auto_rehome = 0;
+  rig.motion.configure(rig.config);
+  rig.homeNow();
+  rig.motion.moveTo(200);
+  rig.settle();
+  rig.box.blocked = true;
+  Millis driven = 0;
+  for (Millis i = 0; i < 20000 && rig.motion.status().state != MotionState::kFault; ++i) {
+    if (i % 200 == 0) rig.motion.moveTo(i % 400 == 0 ? 230 : 170);
+    rig.run(1);
+    driven += rig.box.driven ? 1 : 0;
+  }
+  TEST_ASSERT_EQUAL(static_cast<int>(MotionFault::kStall),
+                    static_cast<int>(rig.motion.status().fault));
+  TEST_ASSERT_LESS_OR_EQUAL(rig.config.stall_ms + 5, driven);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_disabled_motor_never_moves);
@@ -428,5 +448,6 @@ int main() {
   RUN_TEST(test_jog_works_without_homing);
   RUN_TEST(test_inverted_motor_still_homes);
   RUN_TEST(test_counter_wrap_is_harmless);
+  RUN_TEST(test_a_stall_is_found_across_reversals);
   return UNITY_END();
 }

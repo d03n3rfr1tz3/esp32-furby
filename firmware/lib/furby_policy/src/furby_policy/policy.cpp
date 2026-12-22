@@ -47,6 +47,10 @@ int Policy::volume() const {
   return std::clamp<int>(wanted, audio_.volume_min_pct, audio_.volume_max_pct);
 }
 
+bool Policy::speechHours() const {
+  return inWindow(quiet_.speech_from, quiet_.speech_to, quiet_.unknown_time == UnknownTime::kDay);
+}
+
 Verdict Policy::decide(Occasion occasion) const {
   Verdict verdict;
   if (occasion == Occasion::kAlarm) {
@@ -56,7 +60,7 @@ Verdict Policy::decide(Occasion occasion) const {
     return verdict;
   }
   const bool by_day = quiet_.unknown_time == UnknownTime::kDay;
-  const bool speech_hours = inWindow(quiet_.speech_from, quiet_.speech_to, by_day);
+  const bool speech_hours = speechHours();
   verdict.motor = inWindow(quiet_.motor_from, quiet_.motor_to, by_day);
   verdict.volume_pct = volume();
   const float full = static_cast<float>(eyes_.brightness_pct) / 100.0f;

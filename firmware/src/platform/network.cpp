@@ -97,12 +97,15 @@ void Network::startServices() {
     ArduinoOTA.setPassword(FURBY_ADMIN_PASSWORD);
     ArduinoOTA.onStart([this] {
       FURBY_LOGI(kTag, "update started");
+      updating_ = true;
       if (on_update_) on_update_();
     });
     ArduinoOTA.onProgress([](unsigned, unsigned) { feedLoopWDT(); });
-    ArduinoOTA.onError([](ota_error_t error) {
-      FURBY_LOGE(kTag, "update failed (%d), restarting", static_cast<int>(error));
-      ESP.restart();  // the hardware was put to rest; start over with the working image
+    ArduinoOTA.onError([this](ota_error_t error) {
+      FURBY_LOGE(kTag, "update failed (%d)", static_cast<int>(error));
+      // Once it has begun, the hardware is at rest for good: start over with the working image.
+      // Anything before that, a wrong password above all, must not have an effect.
+      if (updating_) boot::restart();
     });
     ArduinoOTA.begin();  // brings up mDNS as well
   } else {

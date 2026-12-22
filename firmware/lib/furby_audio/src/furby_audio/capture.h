@@ -24,30 +24,38 @@ class Capture {
   size_t available() const { return ring_.used(); }
 
   // --- audio task -------------------------------------------------------------------------
-  void configure(int highpass_hz, int gain_db) { chain_.configure(highpass_hz, gain_db); }
   bool active() const { return active_; }
   // Call when the microphone comes back after a pause.
   void resume() { chain_.reset(); }
   // Conditions one raw block from the driver and queues it.
   void feed(int16_t* samples, size_t count) {
+    if (reconfigured_.exchange(false)) chain_.configure(highpass_hz_, gain_db_);
     chain_.process(samples, count);
     level_db_ = chain_.levelDb();
     if (active_ && ring_.write(samples, count) < count) ++overruns_;
   }
 
   // --- any task ---------------------------------------------------------------------------
+  void configure(int highpass_hz, int gain_db) {
+    highpass_hz_ = highpass_hz;
+    gain_db_ = gain_db;
+    reconfigured_ = true;
+  }
   float levelDb() const { return level_db_; }
   uint32_t overruns() const { return overruns_; }
 
  private:
   // Enough to ride out a pipeline hand-over and a stalling WiFi link.
-  static constexpr size_t kRingSamples = kSampleRate * 5 / 4;
+  static constexpr size_t kRingSamples = kSampleRate * 3 / 4;
 
   RingBuffer<int16_t> ring_;
   MicChain chain_;
   std::atomic<bool> active_{false};
   std::atomic<float> level_db_{kDbFloor};
   std::atomic<uint32_t> overruns_{0};
+  std::atomic<int> highpass_hz_{0};
+  std::atomic<int> gain_db_{0};
+  std::atomic<bool> reconfigured_{false};
 };
 
 }  // namespace furby

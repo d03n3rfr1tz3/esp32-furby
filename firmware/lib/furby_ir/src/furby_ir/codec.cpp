@@ -1,5 +1,6 @@
 #include "furby_ir/codec.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace furby {
@@ -44,6 +45,29 @@ std::optional<int> decodeAt(const IrPulse* pulses, size_t count, const Settings:
   return number;
 }
 
+// Joins what a glitch has torn apart: marks and gaps far too short to be either.
+size_t withoutGlitches(const IrPulse* pulses, size_t count, const Settings::Ir& timing,
+                       std::array<IrPulse, kIrCapture>& out) {
+  const int32_t shortest = timing.mark_us / 3;
+  const auto sum = [](uint32_t a, uint32_t b, uint32_t c = 0) {
+    return static_cast<uint16_t>(std::min<uint32_t>(a + b + c, UINT16_MAX));
+  };
+  size_t kept = 0;
+  for (size_t i = 0; i < std::min(count, kIrCapture); ++i) {
+    const IrPulse& pulse = pulses[i];
+    IrPulse* last = kept > 0 ? &out[kept - 1] : nullptr;
+    if (last != nullptr && last->gap_us != 0 && last->gap_us < shortest) {
+      last->mark_us = sum(last->mark_us, last->gap_us, pulse.mark_us);
+      last->gap_us = pulse.gap_us;
+    } else if (pulse.mark_us >= shortest) {
+      out[kept++] = pulse;
+    } else if (last != nullptr && last->gap_us != 0) {
+      last->gap_us = pulse.gap_us == 0 ? 0 : sum(last->gap_us, pulse.mark_us, pulse.gap_us);
+    }
+  }
+  return kept;
+}
+
 }  // namespace
 
 const char* irMessageName(int number) {
@@ -77,8 +101,10 @@ IrFrame encodeIr(int number, const Settings::Ir& timing) {
 }
 
 std::optional<int> decodeIr(const IrPulse* pulses, size_t count, const Settings::Ir& timing) {
+  std::array<IrPulse, kIrCapture> clean;
+  count = withoutGlitches(pulses, count, timing, clean);
   for (size_t start = 0; start < count; ++start) {
-    if (const auto number = decodeAt(pulses + start, count - start, timing)) return number;
+    if (const auto number = decodeAt(clean.data() + start, count - start, timing)) return number;
   }
   return std::nullopt;
 }

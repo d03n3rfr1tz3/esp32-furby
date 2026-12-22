@@ -53,7 +53,7 @@ class Playback {
   bool render(int16_t* out, size_t count);
 
  private:
-  static constexpr size_t kRingSamples = kSampleRate;       // one second
+  static constexpr size_t kRingSamples = kSampleRate / 2;   // half a second
   static constexpr size_t kPrebuffer = kSampleRate / 5;     // against network jitter
   static constexpr size_t kTailSamples = kSampleRate / 10;  // what the speaker driver queues
 

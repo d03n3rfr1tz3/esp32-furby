@@ -4,6 +4,7 @@
 #include <mbedtls/base64.h>
 
 #include <cstring>
+#include <new>
 
 #include "config.h"
 #include "furby_core/log.h"
@@ -62,11 +63,15 @@ const char* statusLine(int status) {
   }
 }
 
-esp_err_t reply(httpd_req_t* request, int status, const char* type, const char* body, size_t size) {
+void beginReply(httpd_req_t* request, int status, const char* type) {
   httpd_resp_set_status(request, statusLine(status));
   httpd_resp_set_type(request, type);
   httpd_resp_set_hdr(request, "Cache-Control", "no-store");
   httpd_resp_set_hdr(request, "X-Frame-Options", "DENY");
+}
+
+esp_err_t reply(httpd_req_t* request, int status, const char* type, const char* body, size_t size) {
+  beginReply(request, status, type);
   return httpd_resp_send(request, body, static_cast<ssize_t>(size));
 }
 
@@ -103,8 +108,28 @@ esp_err_t serve(httpd_req_t* request) {
     if (count <= 0) return ESP_FAIL;
     received += static_cast<size_t>(count);
   }
-  const furby::WebReply result = handler(method, path, body);
-  return reply(request, result.status, "application/json", result.body.data(), result.body.size());
+  furby::WebReply result = handler(method, path, body);
+  if (!result.more) {
+    return reply(request, result.status, "application/json", result.body.data(),
+                 result.body.size());
+  }
+  beginReply(request, result.status, "application/json");
+  do {
+    const esp_err_t sent = httpd_resp_send_chunk(request, result.body.data(),
+                                                 static_cast<ssize_t>(result.body.size()));
+    if (sent != ESP_OK) return sent;
+  } while (result.more(result.body));
+  return httpd_resp_send_chunk(request, nullptr, 0);
+}
+
+// The page is a convenience. When memory runs short, it has to give way, not the whole device.
+esp_err_t serveSafely(httpd_req_t* request) {
+  try {
+    return serve(request);
+  } catch (const std::bad_alloc&) {
+    FURBY_LOGE(kTag, "out of memory");
+    return ESP_FAIL;  // closes the connection
+  }
 }
 
 }  // namespace
@@ -139,7 +164,7 @@ void begin(Handler request_handler) {
     httpd_uri_t route = {};
     route.uri = "/*";
     route.method = method;
-    route.handler = serve;
+    route.handler = serveSafely;
     httpd_register_uri_handler(server, &route);
   }
   FURBY_LOGI(kTag, "http://%s.local/, user %s", FURBY_HOSTNAME, kUser);

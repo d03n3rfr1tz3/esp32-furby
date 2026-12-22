@@ -13,6 +13,7 @@ namespace {
 
 constexpr const char* kTag = "app";
 constexpr Millis kHintLifeMs = 20000;  // rendering a long phrase takes its time
+constexpr const char* kErrorAnimation = "shake";
 constexpr Millis kErrorSignalMs = 2500;
 constexpr Millis kTimerSignalMs = 6000;
 constexpr Millis kVoiceChangeMs = 3000;  // Home Assistant has switched pipelines by then
@@ -56,9 +57,10 @@ App::App(AppParts parts, LinkIdentity identity, uint32_t seed)
       idle_(seed),
       link_(parts.mqtt, std::move(identity)) {}
 
-void App::begin(const Settings& settings, Millis now) {
-  settings_ = settings;
-  stored_ = settings;
+void App::begin(const Settings& stored, const Settings& effective, Millis now) {
+  stored_ = stored;
+  settings_ = effective;
+  restart_needed_ = applyLiveFields(stored_, settings_);
   now_ = now;
   configureParts();
 
@@ -93,6 +95,7 @@ void App::configureParts() {
   power_.configure(settings_.sense, settings_.pins.dock != kNoPin);
   idle_.configure(settings_.behaviour);
   reactions_.setMinimumGap(static_cast<Millis>(settings_.behaviour.reaction_gap_ms));
+  parts_.capture.configure(settings_.audio.highpass_hz, settings_.audio.mic_gain_db);
 }
 
 void App::tick(Millis now) {
@@ -122,7 +125,13 @@ void App::readSenses() {
   parts_.motion.setDocked(power_.docked());
   if (settings_.pins.battery != kNoPin && power_.updateBattery(now_, inputs.battery_volts) &&
       !power_.docked()) {
-    requestPhrase("LowBattery");
+    battery_phrase_due_ = true;
+  }
+  if (power_.docked() || !power_.batteryLow()) battery_phrase_due_ = false;
+  // Said once, so it waits until it may be heard.
+  if (battery_phrase_due_ && link_.announced() && policy_.speechHours()) {
+    battery_phrase_due_ = false;
+    requestPhrase("LowBattery", Occasion::kDirect);
   }
 
   onTouch("tummy", tummy_.update(now_, inputs.tummy));
@@ -141,7 +150,7 @@ void App::readSenses() {
   data["direction"] = direction;
   data["level"] = static_cast<int>(light_.level() * 100);
   emit("light_changed", direction, data);
-  react(std::string("light.") + direction);
+  react(std::string("light.") + direction, Occasion::kUnprompted);
 }
 
 void App::onTouch(const char* which, Gesture gesture) {
@@ -167,7 +176,7 @@ void App::onTouch(const char* which, Gesture gesture) {
     }
     if (tummy_talks_) return;
   }
-  react(std::string(which) + "." + kind);
+  react(std::string(which) + "." + kind, Occasion::kDirect);
 }
 
 void App::onTilt(bool tipped) {
@@ -177,27 +186,27 @@ void App::onTilt(bool tipped) {
   data["kind"] = kind;
   emit("touched", std::string("tilt_") + kind, data);
   idle_.disturb(now_);
-  react(std::string("tilt.") + kind);
+  react(std::string("tilt.") + kind, Occasion::kDirect);
 }
 
-void App::react(const std::string& trigger) {
+void App::react(const std::string& trigger, Occasion occasion) {
   if (assistantBusy()) return;  // a conversation is worth more than a wiggle
   const Reaction* match = reactions_.match(trigger, mode_, now_);
   if (match == nullptr) return;
   const Reaction reaction = *match;
   if (!reaction.animation.empty()) {
-    play(reaction.animation, AnimationPriority::kReaction, Occasion::kDirect);
+    play(reaction.animation, AnimationPriority::kReaction, occasion);
   }
   if (reaction.eyes.has_value()) {
     eyes_.setFor(EyeLayer::kReaction, *reaction.eyes, now_, reaction.eyes_ms);
   }
   if (!reaction.sound.empty()) playSound(reaction.sound);
-  if (!reaction.phrase.empty()) requestPhrase(reaction.phrase.c_str());
+  if (!reaction.phrase.empty()) requestPhrase(reaction.phrase.c_str(), occasion);
   if (reaction.ir >= 0) sendIr(reaction.ir);
   if (reaction.set_mode == "next") {
-    setMode(nextMode(mode_));
+    setMode(nextMode(mode_), occasion);
   } else if (!reaction.set_mode.empty()) {
-    setMode(modeFromString(reaction.set_mode.c_str()).value_or(mode_));
+    setMode(modeFromString(reaction.set_mode.c_str()).value_or(mode_), occasion);
   }
 }
 
@@ -216,7 +225,8 @@ void App::handleAssistant() {
                                   settings_.audio.mic != MicKind::kNone);
   if (voice_change_.fire(now_)) parts_.assist.renewWakeWord();
   if (hint_.expiry.fire(now_)) hint_ = {};
-  parts_.assist.setAnnouncementsAllowed(hint_.alarm ||
+  if (awaited_phrase_.expired(now_)) awaited_phrase_.cancel();
+  parts_.assist.setAnnouncementsAllowed(hint_.alarm || awaited_phrase_.armed() ||
                                         policy_.decide(Occasion::kUnprompted).speech);
 
   while (const auto event = parts_.assist.nextEvent()) {
@@ -270,8 +280,11 @@ void App::onAssistState(AssistState state) {
       sequencer_.stop();
       break;
     case AssistState::kAnnouncing: {
-      voice_occasion_ = hint_.alarm ? Occasion::kAlarm : Occasion::kUnprompted;
-      if (!hint_.alarm) policy_.unpromptedSpeechStarted();
+      voice_occasion_ = hint_.alarm               ? Occasion::kAlarm
+                        : awaited_phrase_.armed() ? Occasion::kDirect
+                                                  : Occasion::kUnprompted;
+      if (voice_occasion_ == Occasion::kUnprompted) policy_.unpromptedSpeechStarted();
+      if (!hint_.alarm) awaited_phrase_.cancel();
       if (!hint_.animation.empty()) {
         play(hint_.animation, AnimationPriority::kCommand, voice_occasion_);
       }
@@ -279,13 +292,17 @@ void App::onAssistState(AssistState state) {
       break;
     }
     case AssistState::kIdle:
-      if (before != AssistState::kOffline) {
+      if (before != AssistState::kOffline && !signallingError()) {
         play("rest", AnimationPriority::kAssistant, Occasion::kDirect);
       }
       break;
     case AssistState::kOffline:
       break;
   }
+}
+
+bool App::signallingError() const {
+  return sequencer_.playing() && sequencer_.current() == kErrorAnimation;
 }
 
 void App::signalError(const std::string& code) {
@@ -297,7 +314,7 @@ void App::signalError(const std::string& code) {
   eyes_.setFor(EyeLayer::kReaction, eyeTable(mode_).error, now_, kErrorSignalMs);
   voice_occasion_ = Occasion::kDirect;
   playSound(jingles::kError);
-  play("shake", AnimationPriority::kAssistant, Occasion::kDirect);
+  play(kErrorAnimation, AnimationPriority::kAssistant, Occasion::kDirect);
 }
 
 // --- infrared ----------------------------------------------------------------------------------
@@ -331,7 +348,7 @@ void App::handleInfrared() {
   emit("ir_received", name, data);
   if (own) return;
   idle_.disturb(now_);
-  react(std::string("ir.") + name);
+  react(std::string("ir.") + name, Occasion::kUnprompted);
 }
 
 // --- movement ----------------------------------------------------------------------------------
@@ -378,10 +395,12 @@ void App::behave() {
   const bool speaking =
       assist_state_ == AssistState::kSpeaking || assist_state_ == AssistState::kAnnouncing;
   const Verdict verdict = policy_.decide(voice_occasion_);
-  talk_.tick(
-      now_,
-      speaking && settings_.behaviour.talk_animation && verdict.motor && !sequencer_.playing(),
-      parts_.playback.loudness());
+  if (sequencer_.playing()) {
+    talk_.yield();
+  } else {
+    talk_.tick(now_, speaking && settings_.behaviour.talk_animation && verdict.motor,
+               parts_.playback.loudness());
+  }
   parts_.playback.setVolume(verdict.volume_pct);
 }
 
@@ -401,7 +420,7 @@ void App::updateEyes() {
   parts_.hardware.setEyes(eyes_.level(now_, ceiling));
 }
 
-void App::setMode(Mode mode) {
+void App::setMode(Mode mode, Occasion occasion) {
   if (mode == mode_) return;
   JsonDocument data;
   data["from"] = toString(mode_);
@@ -411,7 +430,7 @@ void App::setMode(Mode mode) {
   store(Document::kState);
   FURBY_LOGI(kTag, "mode %s", toString(mode));
   emit("mode_changed", toString(mode), data);
-  requestPhrase("Mode");
+  requestPhrase("Mode", occasion);
   voice_change_.arm(now_, kVoiceChangeMs);
 }
 
@@ -421,7 +440,9 @@ void App::emit(const char* event, const std::string& type, const JsonDocument& d
   link_.event(event, type, data, time_.epoch);
 }
 
-void App::requestPhrase(const char* phrase) {
+void App::requestPhrase(const char* phrase, Occasion occasion) {
+  // What comes back is an announcement like any other. Asked for by a person, it is an answer.
+  if (occasion == Occasion::kDirect) awaited_phrase_.arm(now_, kHintLifeMs);
   JsonDocument data;
   data["phrase"] = phrase;
   data["mode"] = toString(mode_);
@@ -441,7 +462,9 @@ void App::handleMessages() {
 bool App::handleCommand(const std::string& control, const std::string& payload) {
   if (control == "mode") {
     const auto mode = modeFromString(payload.c_str());
-    if (mode.has_value()) setMode(*mode);
+    // An automation may do this at night, when nobody wants to hear about it.
+    const bool audible = policy_.speechHours();
+    if (mode.has_value()) setMode(*mode, audible ? Occasion::kDirect : Occasion::kUnprompted);
     return mode.has_value();
   }
   if (control == "volume") {
@@ -600,7 +623,7 @@ void App::updateLink() {
   if (!link_.announced()) return;
   if (boot_phrase_due_) {
     boot_phrase_due_ = false;
-    requestPhrase("Boot");
+    requestPhrase("Boot", Occasion::kUnprompted);
   }
   if (state_due_.armed() && !state_due_.expired(now_)) return;
   state_due_.arm(now_, kStateIntervalMs);

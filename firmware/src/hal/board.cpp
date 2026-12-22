@@ -13,7 +13,7 @@ constexpr uint32_t kEyesPwmHz = 5000;
 constexpr uint8_t kEyesPwmBits = 10;
 constexpr uint32_t kRmtHz = 1000000;  // one tick is one microsecond
 constexpr uint16_t kIrIdleUs = 3000;  // silence that ends a frame
-constexpr uint8_t kIrGlitchUs = 60;   // shorter pulses are noise
+constexpr uint8_t kIrGlitchUs = 3;    // the most the hardware filter can do; see decodeIr()
 constexpr float kIrCarrierDuty = 0.33f;
 
 void contactInput(int32_t pin, bool active_low) {

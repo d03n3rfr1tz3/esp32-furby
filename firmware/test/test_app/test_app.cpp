@@ -91,7 +91,13 @@ struct Rig {
     return std::count(motion.moves.begin(), motion.moves.end(), step(pose)) > 0;
   }
   WebReply web(const char* method, const char* path, const char* body = "") {
-    return handleWebRequest(app, method, path, body);
+    WebReply reply = handleWebRequest(app, method, path, body);
+    std::string piece;
+    while (reply.more && reply.more(piece)) {
+      TEST_ASSERT_LESS_THAN(1024, piece.size());  // one piece is all that has to fit into memory
+      reply.body += piece;
+    }
+    return reply;
   }
 };
 
@@ -353,7 +359,7 @@ void test_nothing_is_written_while_the_motor_runs() {
   const int writes = rig.blobs.writes;
   rig.motion.current.state = MotionState::kMoving;
   rig.motion.remaining = 100000;
-  rig.app.setMode(Mode::kEvil);
+  rig.app.setMode(Mode::kEvil, Occasion::kDirect);
   rig.run(1000);
   TEST_ASSERT_EQUAL(writes, rig.blobs.writes);
   rig.motion.current.state = MotionState::kIdle;
@@ -483,6 +489,124 @@ void test_safe_mode_can_restore_defaults() {
   TEST_ASSERT_EQUAL(1, rig.hardware.restarts);
 }
 
+void test_a_phrase_someone_asked_for_is_heard() {
+  Rig rig;
+  rig.start();
+  rig.hardware.inputs.dock = false;
+  rig.run(1000);
+  rig.assist.setState(AssistState::kIdle);
+  rig.assist.setState(AssistState::kAnnouncing);  // uses up the ration while undocked
+  rig.assist.setState(AssistState::kIdle);
+  rig.run(100);
+  TEST_ASSERT_FALSE(rig.assist.announcementsAllowed());
+
+  rig.press(&Inputs::tongue, 1000);  // next mode, which is announced
+  rig.run(20);
+  TEST_ASSERT_TRUE(rig.assist.announcementsAllowed());
+  rig.assist.setState(AssistState::kAnnouncing);
+  rig.run(20);
+  TEST_ASSERT_FALSE(rig.assist.announcementsAllowed());  // that one only
+
+  rig.assist.setState(AssistState::kIdle);
+  rig.command("mode", "normal");
+  TEST_ASSERT_TRUE(rig.assist.announcementsAllowed());
+  rig.run(20100);
+  rig.hardware.setTime(23);
+  rig.command("mode", "evil");  // an automation, while everyone sleeps
+  TEST_ASSERT_FALSE(rig.assist.announcementsAllowed());
+}
+
+void test_low_battery_waits_until_it_may_be_heard() {
+  Rig rig;
+  rig.hardware.setTime(23);
+  rig.start();
+  rig.hardware.inputs.dock = false;
+  rig.hardware.inputs.battery_volts = 1.0f;
+  rig.run(200000);
+  const int before = rig.events("phrase_requested");
+  rig.hardware.setTime(9);
+  rig.run(1000);
+  TEST_ASSERT_EQUAL(before + 1, rig.events("phrase_requested"));
+  TEST_ASSERT_TRUE(rig.assist.announcementsAllowed());
+}
+
+void test_an_error_shakes_the_head() {
+  Rig rig;
+  rig.start();
+  rig.assist.setState(AssistState::kIdle);
+  rig.assist.setState(AssistState::kThinking);
+  rig.run(1000);
+  rig.motion.moves.clear();
+  rig.assist.report(AssistEvent::Kind::kError, "timeout");
+  rig.assist.setState(AssistState::kIdle);
+  rig.run(100);
+  TEST_ASSERT_EQUAL_STRING("shake", rig.state("animation").c_str());
+}
+
+void test_a_lockout_is_not_stored() {
+  Rig rig;
+  Settings effective = rig.settings;
+  effective.motion.enabled = false;
+  effective.audio.mic = MicKind::kNone;
+  rig.app.begin(rig.settings, effective, rig.now);
+  TEST_ASSERT_TRUE(rig.app.restartNeeded());
+  JsonDocument change;
+  change["quiet.enabled"] = false;
+  TEST_ASSERT_FALSE(hasErrors(rig.app.changeSettings(change.as<JsonObjectConst>())));
+  TEST_ASSERT_FALSE(rig.motion.last_config.enabled);
+  rig.run(100);
+  Settings stored;
+  rig.store.loadSettings(stored);
+  TEST_ASSERT_TRUE(stored.motion.enabled);
+  TEST_ASSERT_TRUE(stored.audio.mic == MicKind::kI2s);
+}
+
+void test_microphone_gain_changes_while_running() {
+  Rig rig;
+  rig.start();
+  const auto peak = [&] {
+    int16_t block[kBlockSamples];
+    int highest = 0;
+    for (int n = 0; n < 40; ++n) {
+      for (size_t i = 0; i < kBlockSamples; ++i) block[i] = i / 8 % 2 == 0 ? 100 : -100;
+      rig.capture.feed(block, kBlockSamples);
+      highest = *std::max_element(block, block + kBlockSamples);
+    }
+    return highest;
+  };
+  JsonDocument change;
+  change["audio.mic_gain_db"] = 0;
+  rig.app.changeSettings(change.as<JsonObjectConst>());
+  const int quiet = peak();
+  change["audio.mic_gain_db"] = 20;
+  rig.app.changeSettings(change.as<JsonObjectConst>());
+  TEST_ASSERT_INT_WITHIN(quiet, quiet * 10, peak());
+}
+
+void test_an_animation_during_speech_keeps_its_first_pose() {
+  Rig rig;
+  rig.start();
+  rig.motion.move_ms = 40;
+  rig.assist.setState(AssistState::kIdle);
+  rig.assist.setState(AssistState::kSpeaking);
+  rig.playback.beginSpeech({16000, 2, 1});
+  std::vector<int16_t> loud(16000);
+  for (size_t i = 0; i < loud.size(); ++i) loud[i] = i % 2 == 0 ? 12000 : -12000;
+  size_t sent = 0;
+  for (int i = 0; i < 100 && !rig.movedTo("mouth_open"); ++i) {
+    sent += rig.playback.writeSpeech(reinterpret_cast<const uint8_t*>(loud.data()) + sent,
+                                     loud.size() * 2 - sent);
+    rig.run(10);
+  }
+  TEST_ASSERT_TRUE(rig.movedTo("mouth_open"));
+  rig.run(100);
+  rig.motion.moves.clear();
+  TEST_ASSERT_TRUE(rig.app.play("nod", AnimationPriority::kCommand, Occasion::kDirect));
+  rig.run(30);
+  TEST_ASSERT_EQUAL(1, rig.motion.moves.size());
+  TEST_ASSERT_NOT_EQUAL(rig.step("mouth_closed"), rig.motion.moves.back());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_tummy_talks_when_home_assistant_is_there_and_giggles_otherwise);
@@ -508,5 +632,11 @@ int main() {
   RUN_TEST(test_web_documents_round_trip);
   RUN_TEST(test_web_status_and_errors);
   RUN_TEST(test_safe_mode_can_restore_defaults);
+  RUN_TEST(test_a_phrase_someone_asked_for_is_heard);
+  RUN_TEST(test_low_battery_waits_until_it_may_be_heard);
+  RUN_TEST(test_an_error_shakes_the_head);
+  RUN_TEST(test_a_lockout_is_not_stored);
+  RUN_TEST(test_microphone_gain_changes_while_running);
+  RUN_TEST(test_an_animation_during_speech_keeps_its_first_pose);
   return UNITY_END();
 }

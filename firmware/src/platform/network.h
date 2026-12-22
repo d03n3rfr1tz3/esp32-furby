@@ -35,5 +35,6 @@ class Network {
   std::function<void()> on_update_;
   bool connected_ = false;
   bool ever_connected_ = false;
+  bool updating_ = false;
   bool services_started_ = false;
 };

@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -13,17 +14,17 @@
 
 namespace furby {
 
-enum class FieldType { kBool, kInt, kFloat, kEnum, kPin, kTimeOfDay };
+enum class FieldType : uint8_t { kBool, kInt, kFloat, kEnum, kPin, kTimeOfDay };
 
 struct Field {
   const char* key;  // "group.name", also the JSON key
-  FieldType type;
-  size_t offset;  // into Settings
+  size_t offset;    // into Settings
   float min;
   float max;
   const char* options;  // comma-separated names for kEnum, in enum order
   const char* unit;
   const char* help;
+  FieldType type;
   bool needs_restart;
 };
 
@@ -33,7 +34,7 @@ struct Issue {
   std::string message;
 };
 
-const std::vector<Field>& settingsFields();
+std::span<const Field> settingsFields();
 const Field* findField(const char* key);
 
 // Sets one member from its JSON form. Returns an empty string or what was wrong with the value.

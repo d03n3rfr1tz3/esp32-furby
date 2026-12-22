@@ -165,7 +165,6 @@ void start(const furby::Settings& settings, furby::Capture& capture, furby::Play
     pinMode(settings.pins.amp_enable, OUTPUT);
     amplifier(false);
   }
-  capture.configure(settings.audio.highpass_hz, settings.audio.mic_gain_db);
   context.devices = createAudioDevices(settings, shared_adc);
   speaker_works = context.devices.speaker != nullptr;
   xTaskCreatePinnedToCore(run, "audio", 6144, nullptr, 10, nullptr, 1);

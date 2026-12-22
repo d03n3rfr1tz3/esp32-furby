@@ -85,6 +85,12 @@ by the animations, so the table can grow one by one. Changing `motion.steps_per_
 
 See [homeassistant/README.md](../homeassistant/README.md).
 
+## 8. Watch the reserves
+
+After a day of use, look at *Lowest free memory* (should stay above 30 KB), *Lowest free stack*
+(above 500 B), *Audio dropouts* and *Longest loop* in the diagnostics. The numbers depend on WiFi and
+on the chosen microphone and speaker, so no test on a computer can give them.
+
 ## When something goes wrong
 
 | Symptom | What happens and what to do |

@@ -24,7 +24,7 @@ class EventHandler {
 class EventReader {
  public:
   static constexpr size_t kMaxHeader = 4096;
-  static constexpr size_t kMaxData = 16384;  // longer data is skipped, the event still delivered
+  static constexpr size_t kMaxData = 4096;  // longer data is skipped, the event still delivered
   static constexpr size_t kMaxPayload = 1u << 20;
 
   // Returns how many bytes were used. Fewer than `size` means the handler is not ready for more

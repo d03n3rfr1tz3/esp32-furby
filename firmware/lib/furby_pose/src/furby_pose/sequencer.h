@@ -54,6 +54,8 @@ class TalkAnimator {
 
   // `loudness` is the current envelope of the audible output, 0..1. Silence closes the mouth.
   void tick(Millis now, bool speaking, float loudness);
+  // An animation takes over the shaft: forget about the mouth without moving it.
+  void yield();
   bool active() const { return active_; }
 
  private:

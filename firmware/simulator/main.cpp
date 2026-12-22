@@ -94,7 +94,6 @@ class LiveGearbox : public FakeGearbox {
 struct Simulation {
   explicit Simulation(const Settings& loaded) : settings(loaded) {
     motion.configure(settings.motion);
-    capture.configure(settings.audio.highpass_hz, settings.audio.mic_gain_db);
     hardware.inputs.light = 0.5f;
     hardware.inputs.battery_volts = 1.25f;
     hardware.inputs.dock = true;
@@ -159,11 +158,13 @@ struct Simulation {
     } else if (line["web"].is<const char*>()) {
       const std::string request = line["web"];
       const size_t space = request.find(' ');
-      const WebReply reply = handleWebRequest(app, request.substr(0, space),
-                                              request.substr(space + 1), line["body"] | "");
+      WebReply reply = handleWebRequest(app, request.substr(0, space), request.substr(space + 1),
+                                        line["body"] | "");
+      std::string body = reply.body;
+      while (reply.more && reply.more(reply.body)) body += reply.body;
       JsonDocument answer;
       answer["status"] = reply.status;
-      answer["body"] = reply.body;
+      answer["body"] = body;
       emit(answer);
     }
   }

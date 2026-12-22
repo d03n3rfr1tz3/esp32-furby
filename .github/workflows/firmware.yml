@@ -119,3 +119,16 @@ jobs:
       - name: Build and check the size
         shell: bash
         run: pio run --project-dir firmware | python scripts/check_size.py
+
+      - name: Install QEMU for the ESP32
+        env:
+          RELEASE: https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20250817
+          ARCHIVE: qemu-xtensa-softmmu-esp_develop_9.2.2_20250817-x86_64-linux-gnu.tar.xz
+          SHA256: 588bfaccd0f929650655d10a580f020c6ba9c131712d8fa519280081b8d126eb
+        run: |
+          sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 libslirp0
+          curl -sSfL "$RELEASE/$ARCHIVE" -o qemu.tar.xz
+          echo "$SHA256  qemu.tar.xz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/qemu" && tar -xJf qemu.tar.xz -C "$RUNNER_TEMP/qemu"
+      - name: Boot it in QEMU
+        run: python scripts/boot_test.py "$RUNNER_TEMP/qemu/qemu/bin/qemu-system-xtensa"

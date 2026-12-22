@@ -108,6 +108,7 @@ void MotionController::trackSensor() {
     status_.position = wrap(status_.position + delta * static_cast<int32_t>(direction_));
     leg_done_ += delta;
     last_edge_at_ = now_;
+    silent_run_ = 0;
   }
   if (reading.sync_count != last_reading_.sync_count) onSync(reading);
   if (reading.sync_closed) {
@@ -169,6 +170,7 @@ void MotionController::trackBudget() {
   undocked_budget_.advance(now_);
   if (phase_ == Phase::kDriving) {
     const Millis run = elapsed(now_, last_tick_);
+    silent_run_ += run;
     budget_.addRun(run);
     undocked_budget_.addRun(run);
   }
@@ -202,7 +204,7 @@ void MotionController::runPhase() {
 }
 
 void MotionController::drivingTick() {
-  if (standingStill(static_cast<Millis>(config_.stall_ms))) {
+  if (silent_run_ >= static_cast<Millis>(config_.stall_ms)) {
     raise(MotionFault::kStall);
     return;
   }
@@ -262,6 +264,7 @@ void MotionController::onSettled() {
 bool MotionController::home() {
   if (status_.state == MotionState::kDisabled) return false;
   rehomes_left_ = config_.auto_rehome;
+  silent_run_ = 0;
   startHoming();
   return true;
 }
@@ -342,7 +345,6 @@ void MotionController::beginDrive() {
     }
   }
   direction_ = next_direction_;
-  last_edge_at_ = now_;  // the stall timeout starts with the drive
   enter(Phase::kDriving);
   motor_.drive(config_.inverted ? opposite(direction_) : direction_,
                static_cast<uint8_t>(config_.duty));
@@ -370,6 +372,7 @@ void MotionController::raise(MotionFault fault) {
   status_.state = MotionState::kFault;
   status_.fault = fault;
   ++status_.faults;
+  silent_run_ = 0;
   if (fault == MotionFault::kStall) ++status_.stalls;
   FURBY_LOGE(kTag, "fault: %s", toString(fault));
   if (rehomes_left_ > 0) rehome_timer_.arm(now_, kRehomeDelayMs);

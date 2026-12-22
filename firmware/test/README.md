@@ -20,6 +20,7 @@ fakes they share, among them a gearbox with inertia, contact bounce and a hand t
 | --- | --- | --- |
 | Benchmarks, `test_bench` | `pio test --project-dir firmware -e bench -vv` | Code that runs continuously, against loose limits |
 | Simulator | `pio run --project-dir firmware -e simulator`, then `pytest` | The whole firmware minus `src/` as a Linux program with a simulated gearbox, driven by the official Wyoming client. Built with the thread sanitizer |
+| Boot test | `python scripts/boot_test.py <qemu-system-xtensa>` after a build | The real image in [Espressif's QEMU](https://github.com/espressif/qemu/releases) up to where WiFi starts: drivers accept their configuration and enough heap is left |
 | Web page | `python firmware/simulator/serve.py` | The device's page on `http://localhost:8080`, backed by the simulator, for trying out by hand |
 | Home Assistant package | See [homeassistant/README.md](../../homeassistant/README.md#tests) | Scripts and catalogue in a real Home Assistant core |
 

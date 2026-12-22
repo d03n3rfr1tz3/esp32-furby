@@ -65,6 +65,30 @@ void test_jitter_and_a_noisy_start_are_tolerated() {
   }
 }
 
+void test_glitches_are_ignored() {
+  const Settings::Ir timing;
+  const IrFrame frame = encodeIr(9, timing);
+  const auto us = [](int value) { return static_cast<uint16_t>(value); };
+  for (size_t at = 0; at < frame.count; ++at) {
+    std::vector<IrPulse> torn;
+    std::vector<IrPulse> spiky;
+    for (size_t i = 0; i < frame.count; ++i) {
+      const IrPulse pulse = frame.pulses[i];
+      if (i == at) {
+        torn.push_back({us(pulse.mark_us / 2), 8});
+        torn.push_back({us(pulse.mark_us / 2 - 8), pulse.gap_us});
+        spiky.push_back({pulse.mark_us, us(pulse.gap_us == 0 ? 90 : pulse.gap_us / 2)});
+        spiky.push_back({8, us(pulse.gap_us == 0 ? 0 : pulse.gap_us / 2 - 8)});
+      } else {
+        torn.push_back(pulse);
+        spiky.push_back(pulse);
+      }
+    }
+    TEST_ASSERT_EQUAL(9, decodeIr(torn.data(), torn.size(), timing).value_or(-1));
+    TEST_ASSERT_EQUAL(9, decodeIr(spiky.data(), spiky.size(), timing).value_or(-1));
+  }
+}
+
 void test_a_flipped_bit_is_rejected() {
   for (int n = 0; n < kIrMessages; ++n) {
     for (int flip = 1; flip < 9; ++flip) {
@@ -137,6 +161,7 @@ int main() {
   RUN_TEST(test_all_sixteen_messages_round_trip);
   RUN_TEST(test_the_documented_raw_frames_match);
   RUN_TEST(test_jitter_and_a_noisy_start_are_tolerated);
+  RUN_TEST(test_glitches_are_ignored);
   RUN_TEST(test_a_flipped_bit_is_rejected);
   RUN_TEST(test_household_remotes_are_rejected);
   RUN_TEST(test_random_input_never_crashes);

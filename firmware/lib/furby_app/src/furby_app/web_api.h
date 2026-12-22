@@ -13,6 +13,7 @@
 //   POST /api/restart
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "furby_app/app.h"
@@ -22,9 +23,12 @@ namespace furby {
 struct WebReply {
   int status = 200;
   std::string body;
+  // A reply too large to build in the memory of an ESP32 continues here: call it for one piece
+  // after the other until it returns false. It needs no lock.
+  std::function<bool(std::string& piece)> more = nullptr;
 };
 
-inline constexpr size_t kMaxWebBody = 16384;
+inline constexpr size_t kMaxWebBody = 8192;
 
 WebReply handleWebRequest(App& app, const std::string& method, const std::string& path,
                           const std::string& body);

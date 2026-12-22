@@ -8,7 +8,7 @@ namespace {
 
 constexpr const char* kTag = "storage";
 constexpr const char* kPartition = "spiffs";
-constexpr size_t kMaxDocument = 16 * 1024;
+constexpr size_t kMaxDocument = 8 * 1024;
 
 String pathOf(const char* name) { return String("/") + name + ".json"; }
 

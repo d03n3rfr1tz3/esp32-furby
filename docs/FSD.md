@@ -336,6 +336,10 @@ The layer that touches hardware is `firmware/src/`: thin adapters behind the int
 modules. Motion, audio and the Wyoming connection each have a task of their own; behaviour runs in
 the main loop. `firmware/src/main.cpp` lists them.
 
+**Memory** is the scarce resource, not speed. Everything large is created after start-up, the web
+page streams what is big, and CI boots the image in an emulator to check what is left before WiFi
+takes its share. The diagnostics report the lowest value ever seen.
+
 **Configuration.** Credentials are compiled in from the ignored `config.h`. Everything else — pins,
 calibration, schedule, poses, reactions — lives on the device as JSON and is edited on its
 password-protected web page. The motor stays locked until it is released there.
@@ -947,7 +951,8 @@ know it works. **Depends on** — prerequisites.
   starting point: motor allowed 08:00–20:00, speech allowed 08:00–22:00, volume 75 % between
   09:00 and 19:00, 50 % at the shoulders and 25 % otherwise. Explicitly requested interactions
   (someone pressed the tummy and asked a question) must still work outside those windows, just
-  quietly — the restriction applies to *unprompted* output.
+  quietly — the restriction applies to *unprompted* output. So does a phrase the Furby itself
+  requests because someone touched it, such as the announcement of a new mode.
   The schedule is not the only gate: **dock state matters too**
   ([HW-D5](#hw-d5--power)). Docked, power is free and only the mechanical duty limit of
   [F-72](#f-72--motor-safety-limits) applies. Undocked, unprompted output should also be

@@ -46,8 +46,10 @@ class App {
  public:
   App(AppParts parts, LinkIdentity identity, uint32_t seed);
 
-  // Loads everything stored next to the settings, which the caller has loaded already.
-  void begin(const Settings& settings, Millis now);
+  // Loads everything stored next to the settings, which the caller has loaded already. What is in
+  // effect differs from what is stored when the caller had to switch something off.
+  void begin(const Settings& stored, const Settings& effective, Millis now);
+  void begin(const Settings& settings, Millis now) { begin(settings, settings, now); }
   // One round, every 10 ms or so.
   void tick(Millis now);
 
@@ -82,7 +84,7 @@ class App {
   void requestRestart() { restart_requested_ = true; }
 
   Mode mode() const { return mode_; }
-  void setMode(Mode mode);
+  void setMode(Mode mode, Occasion occasion);
   void describeState(JsonDocument& out) const;
   void describeHealth(JsonDocument& out);
 
@@ -102,7 +104,7 @@ class App {
   void readSenses();
   void onTouch(const char* which, Gesture gesture);
   void onTilt(bool tipped);
-  void react(const std::string& trigger);
+  void react(const std::string& trigger, Occasion occasion);
   void handleAssistant();
   void onAssistState(AssistState state);
   void handleMessages();
@@ -118,8 +120,9 @@ class App {
   bool assistantBusy() const;
   bool canTalk() const;
   void signalError(const std::string& code);
+  bool signallingError() const;
   void emit(const char* event, const std::string& type, const JsonDocument& data);
-  void requestPhrase(const char* phrase);
+  void requestPhrase(const char* phrase, Occasion occasion);
 
   AppParts parts_;
   Settings settings_;  // in effect
@@ -155,6 +158,8 @@ class App {
   Timer voice_change_;
   bool tummy_talks_ = false;  // the current press started a conversation
   Hint hint_;
+  Timer awaited_phrase_;  // someone caused the Furby to ask for a phrase
+  bool battery_phrase_due_ = false;
   std::string last_error_;
 
   bool boot_homing_due_ = false;

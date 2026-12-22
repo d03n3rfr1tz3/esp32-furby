@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <esp_task_wdt.h>
 
+#include <memory>
 #include <mutex>
 
 #include "audio/audio_task.h"
@@ -39,7 +40,8 @@ constexpr uint32_t kLoopMs = 10;
 
 FlashStorage storage;
 furby::ConfigStore config_store(storage);
-furby::Settings settings;
+furby::Settings stored_settings;
+furby::Settings settings;  // in effect
 Network network;
 
 Tb6612Motor motor;
@@ -51,14 +53,19 @@ SharedAdc shared_adc;
 Board board(shared_adc);
 Device device(board, network);
 
-furby::Capture capture;
-furby::Playback playback;
-furby::AssistPort assist;
 MqttClient mqtt;
 
-const furby::LinkIdentity identity{FURBY_HOSTNAME, FURBY_VERSION};
-furby::App app({device, motion, playback, capture, assist, mqtt, config_store}, identity,
-               esp_random());
+// Created in setup(), and not at all in safe mode. The audio buffers are large, and a good part of
+// the heap only becomes available once the Arduino core has released what Bluetooth would need.
+struct Behaviour {
+  furby::Capture capture;
+  furby::Playback playback;
+  furby::AssistPort assist;
+  furby::App app{{device, motion, playback, capture, assist, mqtt, config_store},
+                 {FURBY_HOSTNAME, FURBY_VERSION},
+                 esp_random()};
+};
+std::unique_ptr<Behaviour> behaviour;
 std::mutex app_mutex;
 
 void serialLog(furby::LogLevel level, const char* tag, const char* message) {
@@ -68,7 +75,8 @@ void serialLog(furby::LogLevel level, const char* tag, const char* message) {
 }
 
 void loadSettings() {
-  const std::vector<furby::Issue> issues = config_store.loadSettings(settings);
+  const std::vector<furby::Issue> issues = config_store.loadSettings(stored_settings);
+  settings = stored_settings;
   for (const furby::Issue& issue : issues) {
     furby::logf(issue.error ? furby::LogLevel::kError : furby::LogLevel::kWarn, kTag, "%s: %s",
                 issue.key.c_str(), issue.message.c_str());
@@ -82,7 +90,8 @@ void loadSettings() {
 
 void assistTask(void*) {
   esp_task_wdt_add(nullptr);
-  static furby::SatelliteSession session(settings.voice, assist, capture, playback);
+  static furby::SatelliteSession session(settings.voice, behaviour->assist, behaviour->capture,
+                                         behaviour->playback);
   static furby::SatelliteServer server(session, {FURBY_HOSTNAME, FURBY_VERSION});
   while (!server.listen(static_cast<uint16_t>(settings.voice.port))) {
     FURBY_LOGE(kTag, "cannot listen on port %d", static_cast<int>(settings.voice.port));
@@ -104,8 +113,11 @@ void startBehaviour() {
 
   board.begin(settings);
   device.begin(settings.pins);
-  app.begin(settings, millis());
-  audio_task::start(settings, capture, playback, shared_adc);
+  behaviour = std::make_unique<Behaviour>();
+  behaviour->app.begin(stored_settings, settings, millis());
+  audio_task::start(settings, behaviour->capture, behaviour->playback, shared_adc);
+  FURBY_LOGI(kTag, "%lu bytes of heap left before the network starts",
+             static_cast<unsigned long>(ESP.getFreeHeap()));
 }
 
 // Before an update is written: from then on nothing may move. The web interface is shut out for
@@ -122,17 +134,18 @@ furby::WebReply handleWeb(const std::string& method, const std::string& path,
                           const std::string& body) {
   const std::scoped_lock lock(app_mutex);
   return boot::safeMode() ? furby::handleSafeModeRequest(config_store, device, method, path)
-                          : furby::handleWebRequest(app, method, path, body);
+                          : furby::handleWebRequest(behaviour->app, method, path, body);
 }
 
 void startNetworkServices() {
   if (Network::adminEnabled()) web::begin(handleWeb);
   if (boot::safeMode()) return;
   xTaskCreatePinnedToCore(assistTask, "assist", 8192, nullptr, 5, nullptr, 0);
+  furby::App& app = behaviour->app;
   mqtt.begin(app.link().availabilityTopic(), app.link().commandFilter(),
-             {[](bool connected) { app.onMqttConnection(connected); },
+             {[](bool connected) { behaviour->app.onMqttConnection(connected); },
               [](std::string topic, std::string payload) {
-                app.onMqttMessage(std::move(topic), std::move(payload));
+                behaviour->app.onMqttMessage(std::move(topic), std::move(payload));
               }});
 }
 
@@ -158,7 +171,7 @@ void loop() {
   network.tick(now);
   {
     const std::scoped_lock lock(app_mutex);
-    if (!boot::safeMode()) app.tick(now);
+    if (behaviour) behaviour->app.tick(now);
     // Writes to flash now and then, which must not happen while the encoder is being counted.
     const furby::MotionState state = motion.status().state;
     if (state != furby::MotionState::kMoving && state != furby::MotionState::kHoming) {

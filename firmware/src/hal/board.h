@@ -46,7 +46,7 @@ class Board {
   bool ir_tx_ready_ = false;
   bool ir_rx_ready_ = false;
   rmt_data_t ir_tx_[furby::kIrMaxPulses + 1];
-  static constexpr size_t kIrCapture = 64;  // one block of RMT memory
+  static constexpr size_t kIrCapture = furby::kIrCapture;  // one block of RMT memory
   rmt_data_t ir_rx_[kIrCapture];
   size_t ir_rx_count_ = 0;
 };

@@ -103,6 +103,7 @@ class MotionController {
   Millis phase_start_ = 0;
   Millis last_edge_at_ = 0;
   Millis last_tick_ = 0;
+  Millis silent_run_ = 0;  // time driven since the last edge, across legs and reversals
   Direction direction_ = Direction::kForward;  // last driven, and thus the sign of every edge
   Direction next_direction_ = Direction::kForward;
   int32_t leg_steps_ = 0;  // length of the current leg; for homing, its upper limit

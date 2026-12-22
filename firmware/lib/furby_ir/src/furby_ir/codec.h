@@ -34,8 +34,10 @@ struct IrFrame {
 
 IrFrame encodeIr(int number, const Settings::Ir& timing);
 
-// Decodes a capture that may contain noise before the frame. Anything whose checksum does not
-// hold is not a Furby.
+inline constexpr size_t kIrCapture = 64;  // more pulses than that are not looked at
+
+// Decodes a capture that may contain noise before the frame and glitches in it. Anything whose
+// checksum does not hold is not a Furby.
 std::optional<int> decodeIr(const IrPulse* pulses, size_t count, const Settings::Ir& timing);
 
 // A transmitter repeats every frame six times; one message must not become six events.

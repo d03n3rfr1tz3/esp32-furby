@@ -102,6 +102,11 @@ void TalkAnimator::tick(Millis now, bool speaking, float loudness) {
   move(now, want_open);
 }
 
+void TalkAnimator::yield() {
+  active_ = open_ = false;
+  average_ = 0;
+}
+
 void TalkAnimator::move(Millis now, bool open) {
   const auto step = poses_.step(open ? "mouth_open" : "mouth_closed");
   if (!step.has_value()) return;

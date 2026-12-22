@@ -68,28 +68,38 @@ WebReply status(App& app) {
   return json(document);
 }
 
-WebReply getSettings(const App& app) {
+void describeField(const Field& field, const Settings& settings, JsonDocument& entry) {
   static const Settings kDefaults;
-  JsonDocument document;
-  const JsonArray fields = document.to<JsonArray>();
-  for (const Field& field : settingsFields()) {
-    JsonDocument value;
-    const JsonObject scratch = value.to<JsonObject>();
-    const JsonObject entry = fields.add<JsonObject>();
-    entry["key"] = field.key;
-    entry["type"] = typeName(field.type);
-    writeField(app.settings(), field, scratch);
-    entry["value"] = scratch[field.key];
-    writeField(kDefaults, field, scratch);
-    entry["default"] = scratch[field.key];
-    entry["min"] = field.min;
-    entry["max"] = field.max;
-    if (field.options != nullptr) entry["options"] = field.options;
-    entry["unit"] = field.unit;
-    entry["help"] = field.help;
-    entry["restart"] = field.needs_restart;
-  }
-  return json(document);
+  JsonDocument value;
+  const JsonObject scratch = value.to<JsonObject>();
+  entry["key"] = field.key;
+  entry["type"] = typeName(field.type);
+  writeField(settings, field, scratch);
+  entry["value"] = scratch[field.key];
+  writeField(kDefaults, field, scratch);
+  entry["default"] = scratch[field.key];
+  entry["min"] = field.min;
+  entry["max"] = field.max;
+  if (field.options != nullptr) entry["options"] = field.options;
+  entry["unit"] = field.unit;
+  entry["help"] = field.help;
+  entry["restart"] = field.needs_restart;
+}
+
+WebReply getSettings(const App& app) {
+  WebReply reply;
+  reply.body = "[";
+  reply.more = [settings = app.settings(), next = size_t{0}](std::string& piece) mutable {
+    const std::span<const Field> fields = settingsFields();
+    if (next >= fields.size()) return false;
+    JsonDocument entry;
+    describeField(fields[next++], settings, entry);
+    piece.clear();
+    serializeJson(entry, piece);
+    piece += next < fields.size() ? ',' : ']';
+    return true;
+  };
+  return reply;
 }
 
 WebReply postSettings(App& app, const JsonDocument& body) {
