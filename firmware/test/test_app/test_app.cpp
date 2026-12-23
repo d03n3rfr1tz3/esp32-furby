@@ -664,9 +664,7 @@ void test_microphone_gain_changes_while_running() {
   TEST_ASSERT_INT_WITHIN(quiet, quiet * 10, peak());
 }
 
-void test_an_animation_during_speech_keeps_its_first_pose() {
-  Rig rig;
-  rig.start();
+void talkWithOpenMouth(Rig& rig) {
   rig.motion.move_ms = 40;
   rig.assist.setState(AssistState::kIdle);
   rig.assist.setState(AssistState::kSpeaking);
@@ -682,10 +680,33 @@ void test_an_animation_during_speech_keeps_its_first_pose() {
   TEST_ASSERT_TRUE(rig.movedTo("mouth_open"));
   rig.run(100);
   rig.motion.moves.clear();
+}
+
+void test_an_animation_during_speech_keeps_its_first_pose() {
+  Rig rig;
+  rig.start();
+  talkWithOpenMouth(rig);
   TEST_ASSERT_TRUE(rig.app.play("nod", AnimationPriority::kCommand, Occasion::kDirect));
   rig.run(30);
   TEST_ASSERT_EQUAL(1, rig.motion.moves.size());
   TEST_ASSERT_NOT_EQUAL(rig.step("mouth_closed"), rig.motion.moves.back());
+}
+
+void test_calibration_silences_the_mouth_at_once() {
+  Rig rig;
+  rig.start();
+  talkWithOpenMouth(rig);
+  rig.web("POST", "/api/motion", R"({"jog":5})");
+  rig.run(1000);
+  TEST_ASSERT_EQUAL(0, rig.motion.moves.size());
+}
+
+void test_a_finished_timer_is_an_event_like_the_others() {
+  Rig rig;
+  rig.start();
+  rig.assist.report(AssistEvent::Kind::kTimerFinished, "");
+  rig.run(20);
+  TEST_ASSERT_EQUAL_STRING("timer_finished", rig.read("event/assist")["state"].as<const char*>());
 }
 
 int main() {
@@ -722,5 +743,7 @@ int main() {
   RUN_TEST(test_a_lockout_is_not_stored);
   RUN_TEST(test_microphone_gain_changes_while_running);
   RUN_TEST(test_an_animation_during_speech_keeps_its_first_pose);
+  RUN_TEST(test_calibration_silences_the_mouth_at_once);
+  RUN_TEST(test_a_finished_timer_is_an_event_like_the_others);
   return UNITY_END();
 }

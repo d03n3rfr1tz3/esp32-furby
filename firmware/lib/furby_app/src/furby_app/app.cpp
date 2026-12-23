@@ -238,13 +238,16 @@ void App::handleAssistant() {
       case AssistEvent::Kind::kError:
         signalError(event->text);
         break;
-      case AssistEvent::Kind::kTimerFinished:
-        emit("assist", "timer_finished", JsonDocument());
+      case AssistEvent::Kind::kTimerFinished: {
+        JsonDocument data;
+        data["state"] = "timer_finished";
+        emit("assist", "timer_finished", data);
         idle_.disturb(now_);
         voice_occasion_ = Occasion::kDirect;  // someone asked for it
         playSound(jingles::kTimer);
         eyes_.setFor(EyeLayer::kReaction, EyePattern::kFastBlink, now_, kTimerSignalMs);
         break;
+      }
     }
   }
 }
@@ -366,6 +369,7 @@ bool App::mayMove(Occasion occasion) const {
 
 void App::holdStill() {
   sequencer_.stop();
+  talk_.yield();
   idle_.disturb(now_);
   calibrating_.arm(now_, kCalibrationMs);
 }
