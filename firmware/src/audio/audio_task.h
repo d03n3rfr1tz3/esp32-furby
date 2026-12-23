@@ -16,6 +16,7 @@ bool microphoneWorks();
 bool speakerWorks();
 // Longest time spent on one block of signal processing, in microseconds, since the last call. A
 // block lasts 16000 us.
-uint32_t takeWorstBlockUs();
+uint32_t worstBlockUs();
+void resetWorstBlock();
 
 }  // namespace audio_task

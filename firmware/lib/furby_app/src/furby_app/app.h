@@ -76,7 +76,8 @@ class App {
   void restoreDefaults(Document document);
 
   MotionPort& motion() { return parts_.motion; }
-  // Calibration stops every animation, so that nothing moves the shaft in between.
+  // For calibration: stops every animation, and for some minutes only an alarm or the web page
+  // itself moves the shaft.
   void holdStill();
   bool play(const std::string& animation, AnimationPriority priority, Occasion occasion);
   bool sendIr(int number);
@@ -85,6 +86,7 @@ class App {
 
   Mode mode() const { return mode_; }
   void setMode(Mode mode, Occasion occasion);
+  void describeInputs(JsonDocument& out) const;
   void describeState(JsonDocument& out) const;
   void describeHealth(JsonDocument& out);
 
@@ -117,6 +119,7 @@ class App {
   void updateLink();
   void saveWhatChanged();
 
+  bool mayMove(Occasion occasion) const;
   bool assistantBusy() const;
   bool canTalk() const;
   void signalError(const std::string& code);
@@ -141,6 +144,7 @@ class App {
   IdleBehaviour idle_;
   HomeAssistantLink link_;
 
+  Inputs inputs_;
   Button tummy_;
   Button tongue_;
   Button back_;
@@ -161,10 +165,12 @@ class App {
   bool battery_phrase_due_ = false;
   std::string last_error_;
 
+  Timer calibrating_;
   bool boot_homing_due_ = false;
   bool boot_phrase_due_ = true;
   uint32_t known_faults_ = 0;
 
+  const char* ir_received_ = nullptr;  // name of the last message
   int ir_message_ = -1;
   int ir_repeats_left_ = 0;
   Timer ir_next_;

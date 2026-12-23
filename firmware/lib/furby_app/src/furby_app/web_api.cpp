@@ -54,6 +54,9 @@ const char* typeName(FieldType type) {
 WebReply status(App& app) {
   JsonDocument document;
   JsonDocument part;
+  app.describeInputs(part);
+  document["inputs"] = part;
+  part.clear();
   app.describeState(part);
   document["state"] = part;
   part.clear();
@@ -130,6 +133,7 @@ WebReply postMotion(App& app, const JsonDocument& body) {
 }
 
 WebReply postPose(App& app, const JsonDocument& body) {
+  app.holdStill();
   const char* name = body["name"];
   if (!isValidName(name)) return problem(400, "a name is lower-case letters, digits and _");
   std::optional<int32_t> step;

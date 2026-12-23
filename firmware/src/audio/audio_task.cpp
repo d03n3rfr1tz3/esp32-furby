@@ -174,6 +174,7 @@ void start(const furby::Settings& settings, furby::Capture& capture, furby::Play
 
 bool microphoneWorks() { return microphone_works; }
 bool speakerWorks() { return speaker_works; }
-uint32_t takeWorstBlockUs() { return worst_block_us.exchange(0); }
+uint32_t worstBlockUs() { return worst_block_us; }
+void resetWorstBlock() { worst_block_us = 0; }
 
 }  // namespace audio_task

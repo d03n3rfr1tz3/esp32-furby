@@ -160,6 +160,16 @@ void test_at_night_feedback_is_visual_only() {
   TEST_ASSERT_EQUAL_FLOAT(1, rig.hardware.eyes);
   TEST_ASSERT_EQUAL(0, rig.motion.moves.size());
   TEST_ASSERT_EQUAL(0, rig.motion.homings);  // even homing waits for the morning
+  rig.assist.setState(AssistState::kSpeaking);
+  float darkest = 1;
+  float brightest = 0;
+  for (int i = 0; i < 150; ++i) {
+    rig.run(10);
+    darkest = std::min(darkest, rig.hardware.eyes);
+    brightest = std::max(brightest, rig.hardware.eyes);
+  }
+  TEST_ASSERT_EQUAL_FLOAT(0, darkest);
+  TEST_ASSERT_EQUAL_FLOAT(1, brightest);  // the mouth is still, so the eyes have to say it
   rig.hardware.setTime(8);
   rig.run(100);
   TEST_ASSERT_EQUAL(1, rig.motion.homings);
@@ -441,6 +451,61 @@ void test_web_calibration() {
   TEST_ASSERT_EQUAL(400, rig.web("POST", "/api/motion", R"({"jog":99999999999})").status);
 }
 
+void test_nothing_else_moves_the_shaft_during_calibration() {
+  Rig rig;
+  rig.start();
+  rig.web("POST", "/api/motion", R"({"jog":5})");
+  rig.run(500);
+  rig.motion.moves.clear();
+  rig.press(&Inputs::back, 60);
+  rig.run(250000);
+  rig.assist.setState(AssistState::kIdle);
+  rig.assist.setState(AssistState::kListening);
+  rig.run(1000);
+  rig.assist.setState(AssistState::kIdle);
+  rig.run(1000);
+  TEST_ASSERT_EQUAL(0, rig.motion.moves.size());
+  TEST_ASSERT_EQUAL(200, rig.web("POST", "/api/play", R"({"animation":"nod"})").status);
+  rig.run(120000);
+  rig.motion.moves.clear();
+  rig.run(120000);
+  TEST_ASSERT_GREATER_THAN(0, rig.motion.moves.size());  // alive again
+}
+
+void test_quiet_hours_cover_sound_and_light_of_unprompted_reactions() {
+  for (const int hour : {12, 23}) {
+    Rig rig;
+    rig.hardware.setTime(hour);
+    rig.start();
+    TEST_ASSERT_EQUAL(200, rig.web("PUT", "/api/reactions", R"([{"on":"ir.any","sound":"x:d=1:a",
+        "eyes":"steady"},{"on":"back.press","sound":"x:d=1:a","eyes":"steady"}])")
+                               .status);
+    const auto active = [&rig] {
+      int16_t block[kBlockSamples];
+      return rig.playback.render(block, kBlockSamples);
+    };
+    rig.hardware.incoming_ir = 5;
+    rig.run(100);
+    TEST_ASSERT_EQUAL(hour == 12, active());
+    TEST_ASSERT_EQUAL_FLOAT(hour == 12 ? 1 : 0, rig.hardware.eyes);
+    rig.run(10000);
+    rig.press(&Inputs::back, 100);  // someone is there
+    TEST_ASSERT_TRUE(active());
+    TEST_ASSERT_EQUAL_FLOAT(1, rig.hardware.eyes);
+  }
+}
+
+void test_watching_the_page_does_not_hide_peaks_from_home_assistant() {
+  Rig rig;
+  rig.settings.behaviour.diagnostics_s = 5;
+  rig.start();
+  rig.hardware.system.longest_loop_ms = 77;
+  rig.web("GET", "/api/status");
+  rig.run(6000);
+  TEST_ASSERT_EQUAL(77, rig.read("diagnostics")["loop_time"].as<int>());
+  TEST_ASSERT_EQUAL(0, rig.hardware.system.longest_loop_ms);
+}
+
 void test_web_documents_round_trip() {
   Rig rig;
   rig.start();
@@ -464,6 +529,15 @@ void test_web_status_and_errors() {
   deserializeJson(status, rig.web("GET", "/api/status").body);
   TEST_ASSERT_EQUAL_STRING("normal", status["state"]["mode"].as<const char*>());
   TEST_ASSERT_TRUE(status["issues"].is<JsonArray>());
+  TEST_ASSERT_FALSE(status["inputs"]["back"].as<bool>());
+  TEST_ASSERT_TRUE(status["inputs"]["infrared"].isNull());
+  rig.hardware.inputs.back = true;
+  rig.run(10);
+  rig.hardware.incoming_ir = 5;
+  rig.run(10);
+  deserializeJson(status, rig.web("GET", "/api/status").body);
+  TEST_ASSERT_TRUE(status["inputs"]["back"].as<bool>());
+  TEST_ASSERT_EQUAL_STRING(irMessageName(5), status["inputs"]["infrared"].as<const char*>());
   JsonDocument settings;
   deserializeJson(settings, rig.web("GET", "/api/settings").body);
   TEST_ASSERT_EQUAL(settingsFields().size(), settings.size());
@@ -636,6 +710,9 @@ int main() {
   RUN_TEST(test_web_settings_are_checked_applied_and_stored);
   RUN_TEST(test_releasing_the_motor_takes_a_restart);
   RUN_TEST(test_web_calibration);
+  RUN_TEST(test_nothing_else_moves_the_shaft_during_calibration);
+  RUN_TEST(test_quiet_hours_cover_sound_and_light_of_unprompted_reactions);
+  RUN_TEST(test_watching_the_page_does_not_hide_peaks_from_home_assistant);
   RUN_TEST(test_web_documents_round_trip);
   RUN_TEST(test_web_status_and_errors);
   RUN_TEST(test_safe_mode_can_restore_defaults);

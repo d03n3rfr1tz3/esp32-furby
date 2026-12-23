@@ -48,11 +48,14 @@ bool safeMode() { return guard.has_value() && guard->safeMode(); }
 
 void tick(furby::Millis uptime, bool reachable) {
   if (guard->tick(uptime)) storeCounter(guard->counter());
-  if (!confirmed && reachable && guard->counter() == 0) {
-    confirmed = true;
-    esp_ota_mark_app_valid_cancel_rollback();
-    FURBY_LOGI(kTag, "this image is confirmed");
-  }
+  if (reachable && guard->counter() == 0) confirm();
+}
+
+void confirm() {
+  if (confirmed) return;
+  confirmed = true;
+  esp_ota_mark_app_valid_cancel_rollback();
+  FURBY_LOGI(kTag, "this image is confirmed");
 }
 
 const char* resetReason() {
@@ -74,8 +77,10 @@ const char* resetReason() {
   }
 }
 
+void expectRestart() { storeCounter(0); }
+
 void restart() {
-  storeCounter(0);
+  expectRestart();
   ESP.restart();
   for (;;) {
   }

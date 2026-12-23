@@ -18,6 +18,7 @@ constexpr Millis kErrorSignalMs = 2500;
 constexpr Millis kTimerSignalMs = 6000;
 constexpr Millis kFlickerMs = 480;
 constexpr Millis kStateIntervalMs = 200;
+constexpr Millis kCalibrationMs = 5 * 60 * 1000;  // long enough to look at a pose from all sides
 constexpr const char* kDocuments[] = {"settings", "poses", "animations", "reactions", "state"};
 
 const char* onOff(bool on) { return on ? "ON" : "OFF"; }
@@ -115,14 +116,14 @@ void App::tick(Millis now) {
 // --- senses ------------------------------------------------------------------------------------
 
 void App::readSenses() {
-  const Inputs inputs = parts_.hardware.readInputs();
-  if (power_.updateDock(now_, inputs.dock)) {
+  inputs_ = parts_.hardware.readInputs();
+  if (power_.updateDock(now_, inputs_.dock)) {
     JsonDocument data;
     data["docked"] = power_.docked();
     emit("dock_changed", power_.docked() ? "docked" : "undocked", data);
   }
   parts_.motion.setDocked(power_.docked());
-  if (settings_.pins.battery != kNoPin && power_.updateBattery(now_, inputs.battery_volts) &&
+  if (settings_.pins.battery != kNoPin && power_.updateBattery(now_, inputs_.battery_volts) &&
       !power_.docked()) {
     battery_phrase_due_ = true;
   }
@@ -133,16 +134,16 @@ void App::readSenses() {
     requestPhrase("LowBattery", Occasion::kDirect);
   }
 
-  onTouch("tummy", tummy_.update(now_, inputs.tummy));
-  onTouch("tongue", tongue_.update(now_, inputs.tongue));
-  onTouch("back", back_.update(now_, inputs.back));
+  onTouch("tummy", tummy_.update(now_, inputs_.tummy));
+  onTouch("tongue", tongue_.update(now_, inputs_.tongue));
+  onTouch("back", back_.update(now_, inputs_.back));
   if (settings_.pins.tilt != kNoPin &&
-      tilt_.update(now_, inputs.tilted, static_cast<Millis>(settings_.sense.tilt_debounce_ms))) {
+      tilt_.update(now_, inputs_.tilted, static_cast<Millis>(settings_.sense.tilt_debounce_ms))) {
     onTilt(tilt_.state());
   }
 
   if (settings_.pins.light == kNoPin) return;
-  const LightEvent change = light_.update(now_, inputs.light);
+  const LightEvent change = light_.update(now_, inputs_.light);
   if (change == LightEvent::kNone) return;
   const char* direction = change == LightEvent::kBrighter ? "brighter" : "darker";
   JsonDocument data;
@@ -196,10 +197,12 @@ void App::react(const std::string& trigger, Occasion occasion) {
   if (!reaction.animation.empty()) {
     play(reaction.animation, AnimationPriority::kReaction, occasion);
   }
-  if (reaction.eyes.has_value()) {
+  // Nobody may be there to see or hear it, so the quiet hours apply to all of it.
+  const Verdict verdict = policy_.decide(occasion);
+  if (reaction.eyes.has_value() && verdict.eyes > 0) {
     eyes_.setFor(EyeLayer::kReaction, *reaction.eyes, now_, reaction.eyes_ms);
   }
-  if (!reaction.sound.empty()) playSound(reaction.sound);
+  if (!reaction.sound.empty() && verdict.speech) playSound(reaction.sound);
   if (!reaction.phrase.empty()) requestPhrase(reaction.phrase.c_str(), occasion);
   if (reaction.ir >= 0) sendIr(reaction.ir);
   if (reaction.set_mode == "next") {
@@ -340,6 +343,7 @@ void App::handleInfrared() {
   const bool own = ir_deaf_.armed();
   const char* name = irMessageName(*received);
   JsonDocument data;
+  ir_received_ = name;
   data["message"] = name;
   data["number"] = *received;
   data["own"] = own;
@@ -352,16 +356,22 @@ void App::handleInfrared() {
 // --- movement ----------------------------------------------------------------------------------
 
 bool App::play(const std::string& animation, AnimationPriority priority, Occasion occasion) {
-  if (!policy_.decide(occasion).motor) return false;
-  return sequencer_.play(animation, priority);
+  return mayMove(occasion) && sequencer_.play(animation, priority);
+}
+
+bool App::mayMove(Occasion occasion) const {
+  if (calibrating_.armed() && occasion != Occasion::kAlarm) return false;
+  return policy_.decide(occasion).motor;
 }
 
 void App::holdStill() {
   sequencer_.stop();
   idle_.disturb(now_);
+  calibrating_.arm(now_, kCalibrationMs);
 }
 
 void App::handleMotion() {
+  if (calibrating_.expired(now_)) calibrating_.cancel();
   const MotionStatus status = parts_.motion.status();
   if (status.faults != known_faults_) {
     known_faults_ = status.faults;
@@ -371,8 +381,7 @@ void App::handleMotion() {
     emit("fault", toString(status.fault), data);
   }
   // Homing makes noise, so at night it waits for the morning.
-  if (boot_homing_due_ && status.state == MotionState::kIdle &&
-      policy_.decide(Occasion::kUnprompted).motor) {
+  if (boot_homing_due_ && status.state == MotionState::kIdle && mayMove(Occasion::kUnprompted)) {
     boot_homing_due_ = !parts_.motion.home();
   }
 }
@@ -380,7 +389,7 @@ void App::handleMotion() {
 void App::behave() {
   const MotionStatus status = parts_.motion.status();
   IdleBehaviour::Situation situation;
-  situation.may_move = policy_.decide(Occasion::kUnprompted).motor && !assistantBusy() &&
+  situation.may_move = mayMove(Occasion::kUnprompted) && !assistantBusy() &&
                        !sequencer_.playing() && status.homed && status.state == MotionState::kIdle;
   situation.dark_for = settings_.pins.light != kNoPin ? light_.darkFor(now_) : 0;
   situation.slowdown = policy_.idleFactor();
@@ -396,7 +405,7 @@ void App::behave() {
   if (sequencer_.playing()) {
     talk_.yield();
   } else {
-    talk_.tick(now_, speaking && settings_.behaviour.talk_animation && verdict.motor,
+    talk_.tick(now_, speaking && settings_.behaviour.talk_animation && mayMove(voice_occasion_),
                parts_.playback.loudness());
   }
   parts_.playback.setVolume(verdict.volume_pct);
@@ -544,6 +553,24 @@ void App::onSpeakHint(const std::string& payload) {
   if (hint_.alarm) parts_.assist.interrupt();
 }
 
+// Raw levels, for checking wiring and polarity.
+void App::describeInputs(JsonDocument& out) const {
+  const auto level = [&out](const char* name, int32_t pin, bool active) {
+    if (pin == kNoPin) {
+      out[name] = nullptr;
+    } else {
+      out[name] = active;
+    }
+  };
+  const Settings::Pins& pins = settings_.pins;
+  level("tummy", pins.tummy, inputs_.tummy);
+  level("tongue", pins.tongue, inputs_.tongue);
+  level("back", pins.back, inputs_.back);
+  level("tilt", pins.tilt, inputs_.tilted);
+  level("dock", pins.dock, inputs_.dock);
+  out["infrared"] = ir_received_;
+}
+
 void App::describeState(JsonDocument& out) const {
   out["mode"] = toString(mode_);
   out["volume"] = policy_.volume();
@@ -639,6 +666,7 @@ void App::updateLink() {
     JsonDocument health;
     describeHealth(health);
     link_.setDiagnostics(health);
+    parts_.hardware.resetPeaks();
   }
 }
 

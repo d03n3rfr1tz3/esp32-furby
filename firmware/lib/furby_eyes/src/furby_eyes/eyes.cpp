@@ -8,6 +8,7 @@ namespace {
 
 constexpr Millis kPulsePeriodMs = 2400;
 constexpr Millis kBlinkPeriodMs = 240;
+constexpr Millis kDoubleBlinkPeriodMs = 1200;
 constexpr float kPi = 3.14159265f;
 
 float patternLevel(EyePattern pattern, Millis t, bool dimmable) {
@@ -25,6 +26,10 @@ float patternLevel(EyePattern pattern, Millis t, bool dimmable) {
     }
     case EyePattern::kFastBlink:
       return t % kBlinkPeriodMs < kBlinkPeriodMs / 2 ? 1.0f : 0.0f;
+    case EyePattern::kDoubleBlink: {
+      const Millis phase = t % kDoubleBlinkPeriodMs;
+      return phase < 150 || (phase >= 300 && phase < 450) ? 1.0f : 0.0f;
+    }
   }
   return 0;
 }
@@ -41,14 +46,16 @@ const char* toString(EyePattern pattern) {
       return "slow_pulse";
     case EyePattern::kFastBlink:
       return "fast_blink";
+    case EyePattern::kDoubleBlink:
+      return "double_blink";
   }
   return "?";
 }
 
 std::optional<EyePattern> eyePatternFromString(const char* name) {
   if (name == nullptr) return std::nullopt;
-  for (const EyePattern pattern :
-       {EyePattern::kOff, EyePattern::kSteady, EyePattern::kSlowPulse, EyePattern::kFastBlink}) {
+  for (const EyePattern pattern : {EyePattern::kOff, EyePattern::kSteady, EyePattern::kSlowPulse,
+                                   EyePattern::kFastBlink, EyePattern::kDoubleBlink}) {
     if (std::strcmp(name, toString(pattern)) == 0) return pattern;
   }
   return std::nullopt;

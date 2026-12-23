@@ -34,6 +34,8 @@ void test_patterns_are_distinguishable_with_and_without_pwm() {
     TEST_ASSERT_INT_WITHIN(1, 5, risingEdges(eyes, 0, 12000));
     eyes.set(EyeLayer::kRest, EyePattern::kFastBlink);
     TEST_ASSERT_INT_WITHIN(1, 50, risingEdges(eyes, 0, 12000));
+    eyes.set(EyeLayer::kRest, EyePattern::kDoubleBlink);
+    TEST_ASSERT_INT_WITHIN(1, 20, risingEdges(eyes, 0, 12000));
   }
 }
 
@@ -63,7 +65,7 @@ void test_quiet_hours_dim_or_switch_off() {
 }
 
 void test_names_round_trip() {
-  for (const char* name : {"off", "steady", "slow_pulse", "fast_blink"}) {
+  for (const char* name : {"off", "steady", "slow_pulse", "fast_blink", "double_blink"}) {
     TEST_ASSERT_EQUAL_STRING(name, toString(*eyePatternFromString(name)));
   }
   TEST_ASSERT_FALSE(eyePatternFromString("red").has_value());

@@ -9,7 +9,7 @@
 
 namespace furby {
 
-enum class EyePattern : uint8_t { kOff, kSteady, kSlowPulse, kFastBlink };
+enum class EyePattern : uint8_t { kOff, kSteady, kSlowPulse, kFastBlink, kDoubleBlink };
 
 const char* toString(EyePattern pattern);
 std::optional<EyePattern> eyePatternFromString(const char* name);

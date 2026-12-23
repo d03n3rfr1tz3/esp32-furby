@@ -819,7 +819,7 @@ know it works. **Depends on** — prerequisites.
 - **Goal:** the eyes light up, and say something by *how* they light up.
 - **Description:** the eyes are one red channel on one GPIO ([HW-D8](#hw-d8--eye-leds)), exposed
   as a switchable light. Because there is no colour to vary, the expressive vocabulary is
-  temporal: **off, steady, slow pulse, fast blink**, and a named pattern is what the rest of the
+  temporal: **off, steady, slow pulse, double blink, fast blink**, and a named pattern is what the rest of the
   firmware asks for — never a colour. The assistant states of
   [F-44](#f-44--assistant-state-feedback) and the modes of [F-50](#f-50--mode-manager) each map
   onto one pattern, and the mapping is a table, not code.

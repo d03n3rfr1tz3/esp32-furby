@@ -19,6 +19,7 @@ class Device : public furby::Hardware {
   std::optional<int> receiveIr() override { return board_.receiveIr(); }
   furby::LocalTime localTime() override { return Network::localTime(); }
   furby::SystemInfo systemInfo() override;
+  void resetPeaks() override;
   void restart() override;
 
  private:

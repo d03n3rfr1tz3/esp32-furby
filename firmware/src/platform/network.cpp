@@ -100,6 +100,8 @@ void Network::startServices() {
       updating_ = true;
       if (on_update_) on_update_();
     });
+    // The new image deserves a normal start, even if it was sent to a device in safe mode.
+    ArduinoOTA.onEnd(boot::expectRestart);
     ArduinoOTA.onProgress([](unsigned, unsigned) { feedLoopWDT(); });
     ArduinoOTA.onError([this](ota_error_t error) {
       FURBY_LOGE(kTag, "update failed (%d)", static_cast<int>(error));

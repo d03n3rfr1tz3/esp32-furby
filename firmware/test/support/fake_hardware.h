@@ -21,6 +21,7 @@ class FakeHardware : public furby::Hardware {
   }
   furby::LocalTime localTime() override { return time; }
   furby::SystemInfo systemInfo() override { return system; }
+  void resetPeaks() override { system.longest_loop_ms = 0; }
   void restart() override { ++restarts; }
 
   void setTime(int hour, int minute = 0) {

@@ -8,9 +8,9 @@ namespace {
 using P = EyePattern;
 constexpr EyeTable kEyes[] = {
     // rest, listening, thinking, speaking, error, flicker_on_listening
-    /* normal */ {P::kOff, P::kSteady, P::kSlowPulse, P::kOff, P::kFastBlink, false},
-    /* cute   */ {P::kOff, P::kSteady, P::kSlowPulse, P::kOff, P::kFastBlink, false},
-    /* evil   */ {P::kSteady, P::kSteady, P::kSlowPulse, P::kSteady, P::kFastBlink, true},
+    /* normal */ {P::kOff, P::kSteady, P::kSlowPulse, P::kDoubleBlink, P::kFastBlink, false},
+    /* cute   */ {P::kOff, P::kSteady, P::kSlowPulse, P::kDoubleBlink, P::kFastBlink, false},
+    /* evil   */ {P::kSteady, P::kSteady, P::kSlowPulse, P::kDoubleBlink, P::kFastBlink, true},
 };
 
 }  // namespace

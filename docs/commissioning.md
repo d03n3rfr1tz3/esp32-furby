@@ -16,8 +16,8 @@ are required — and every problem it finds in the configuration.
 Once the device is online, updates go over the air:
 
 ```sh
-pio run --project-dir firmware --target upload --upload-port d03n3rFurby.local \
-  --upload-flags=--auth=<FURBY_ADMIN_PASSWORD>
+PLATFORMIO_UPLOAD_FLAGS="--auth=<FURBY_ADMIN_PASSWORD>" \
+  pio run --project-dir firmware --target upload --upload-port d03n3rFurby.local
 ```
 
 ## 2. Open the web page
@@ -38,9 +38,10 @@ contradictions such as a pin used twice, or an input-only pin used as an output.
 ## 3. Inputs first, motor still locked
 
 1. Compare the `pins` group with the board ([hardware-todo.md](hardware-todo.md), 2.1).
-2. Press every switch, cover the light sensor, point a remote at the head, and watch the *Status*
-   tab or the entities in Home Assistant. A switch that reads the wrong way round:
-   `sense.switches_active_low`.
+2. Press every switch, cover the light sensor, and watch *Inputs* and *light level* in the *Status*
+   tab. A switch that reads the wrong way round: `sense.switches_active_low`.
+   *Send infrared* must show up as the last *infrared* message received; an ordinary remote does
+   not, because only Furby messages are decoded.
 3. *Test tone*, once the amplifier is wired and `audio.speaker` is set.
 
 ## 4. Release the motor
@@ -49,7 +50,7 @@ Only after the motor pins have been verified and the supply has its bulk capacit
 ([hardware-todo.md](hardware-todo.md), 4.3). Keep a hand on the power switch.
 
 1. Set `motion.home_on_boot` off and `motion.enabled` on, save, restart.
-2. *Calibration* → `+5`, then `-5`. The position must follow, in the right direction. A stall fault
+2. *Calibration* → `+5`, then `-5`. The count must follow, in the right direction. A stall fault
    although the motor turns means that the encoder is not counting: check `motion.encoder_pull`.
    Turning the wrong way: `motion.inverted`.
 3. *Home*. The shaft turns until the sync switch closes. A "sync missing" fault although it passes
@@ -77,7 +78,8 @@ docked, and with it whether it listens for its wake word.
 
 ## 6. Calibrate the poses
 
-Home the shaft, jog until the Furby looks right, *Save here*. Poses without a position are skipped
+Home the shaft, jog until the Furby looks right, *Save here*. For five minutes after each step
+nothing but an alarm moves the shaft, so there is time to look. Poses without a position are skipped
 by the animations, so the table can grow one by one. Changing `motion.steps_per_rev` or
 `motion.duty` afterwards shifts the poses; do those first.
 

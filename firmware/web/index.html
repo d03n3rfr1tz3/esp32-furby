@@ -126,7 +126,7 @@ async function showCalibration() {
       JOGS.map(steps => button(steps > 0 ? `+${steps}` : `${steps}`, act('/api/motion', { jog: steps })))),
     el('h2', {}, 'Poses'),
     el('p', { className: 'hint' }, 'Jog until the Furby looks right, then save the position under its name. ' +
-      'Animations skip poses that have no position yet.'),
+      'Animations skip poses that have no position yet. Nothing else moves the shaft for five minutes after each step.'),
     el('div', { className: 'scroll' }, el('table', {}, Object.entries(poses).map(([name, step]) => el('tr', {},
       el('th', {}, name),
       el('td', {}, step === null ? '–' : `${step}`),
@@ -229,8 +229,6 @@ async function showBehaviour() {
 // --- status --------------------------------------------------------------------------------------
 
 async function showStatus() {
-  const table = values => el('div', { className: 'scroll' }, el('table', {},
-    Object.entries(values || {}).map(([k, v]) => el('tr', {}, el('th', {}, k.replaceAll('_', ' ')), el('td', {}, `${v ?? '–'}`)))));
   const infrared = el('input', { value: 'hello1', ariaLabel: 'Infrared message' });
   return [
     el('div', { className: 'row' },
@@ -240,8 +238,9 @@ async function showStatus() {
     el('h2', {}, 'Configuration'),
     (status.issues || []).length === 0 ? el('p', { className: 'good' }, 'No contradictions.')
       : el('ul', {}, status.issues.map(i => el('li', { className: i.error ? 'bad' : '' }, `${i.key} ${i.message}`))),
-    el('h2', {}, 'State'), table(status.state),
-    el('h2', {}, 'Health'), table(status.health),
+    el('h2', {}, 'Inputs'), el('div', { id: 'inputs', className: 'scroll' }),
+    el('h2', {}, 'State'), el('div', { id: 'state', className: 'scroll' }),
+    el('h2', {}, 'Health'), el('div', { id: 'health', className: 'scroll' }),
   ];
 }
 
@@ -272,16 +271,20 @@ async function show(name, keepMessage = false) {
   try {
     const content = status.safe_mode ? showSafeMode() : await TABS[name][1]();
     if (tab === name) $('content').replaceChildren(...content.flat(2).filter(c => c != null));
-    describePosition();
+    describe();
   } catch (error) {
     say(error.message, true);
   }
 }
 
-function describePosition() {
+function describe() {
+  for (const part of ['inputs', 'state', 'health']) {
+    if ($(part)) $(part).replaceChildren(el('table', {}, Object.entries(status[part] || {}).map(([key, value]) =>
+      el('tr', {}, el('th', {}, key.replaceAll('_', ' ')), el('td', {}, `${value ?? '–'}`)))));
+  }
   const m = status.motion;
   if (!m || !$('position')) return;
-  $('position').textContent = `${m.state}, ${m.homed ? `at step ${m.position}` : 'position unknown'}`;
+  $('position').textContent = `${m.state}, ${m.homed ? `at step ${m.position}` : `not homed, counting ${m.position}`}`;
 }
 
 async function refresh() {
@@ -290,7 +293,7 @@ async function refresh() {
     $('summary').textContent = status.safe_mode ? 'safe mode'
       : `${status.state.mode} · assistant ${status.state.assistant} · motor ${status.motion.state}` +
         (status.restart_needed ? ' · restart needed' : '');
-    describePosition();
+    describe();
   } catch {
     $('summary').textContent = 'not reachable';
   }

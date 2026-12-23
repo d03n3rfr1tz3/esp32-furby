@@ -34,12 +34,20 @@ furby::SystemInfo Device::systemInfo() {
         std::min<uint32_t>(info.min_free_stack, uxTaskGetStackHighWaterMark(task));
   }
   info.longest_loop_ms = longest_loop_ms_;
-  longest_loop_ms_ = 0;
-  info.longest_audio_us = audio_task::takeWorstBlockUs();
+  info.longest_audio_us = audio_task::worstBlockUs();
   info.microphone_works = audio_task::microphoneWorks();
   info.speaker_works = audio_task::speakerWorks();
   info.reset_reason = boot::resetReason();
   return info;
 }
 
-void Device::restart() { boot::restart(); }
+void Device::resetPeaks() {
+  longest_loop_ms_ = 0;
+  audio_task::resetWorstBlock();
+}
+
+// Someone asked for it over the network, so this image can be reached and replaced.
+void Device::restart() {
+  boot::confirm();
+  boot::restart();
+}

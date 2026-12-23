@@ -27,8 +27,8 @@ struct SystemInfo {
   uint32_t min_free_heap = 0;
   uint32_t min_free_stack = 0;  // of the tightest of our own tasks
   uint32_t wifi_reconnects = 0;
-  uint32_t longest_loop_ms = 0;   // since the last call
-  uint32_t longest_audio_us = 0;  // per block of 16 ms, since the last call
+  uint32_t longest_loop_ms = 0;   // since resetPeaks()
+  uint32_t longest_audio_us = 0;  // per block of 16 ms, since resetPeaks()
   bool microphone_works = false;
   bool speaker_works = false;
   const char* reset_reason = "";
@@ -43,6 +43,7 @@ class Hardware {
   virtual std::optional<int> receiveIr() = 0;
   virtual LocalTime localTime() = 0;
   virtual SystemInfo systemInfo() = 0;
+  virtual void resetPeaks() = 0;
   virtual void restart() = 0;
 };
 
