@@ -79,6 +79,7 @@ accident worth undoing.
 | 5, 16, 17 | Freed by dropping the DFPlayer. 5 is a strapping pin but usable |
 | 15 | Strapping pin; pulling it low at boot silences the boot log. Reserve |
 | 36, 39 | **Input only**, ADC1 — analogue or interrupt inputs, never outputs |
+| 12 | Taken by AIN1, and a strapping pin: a high level at power-up selects the wrong flash voltage and the module does not start. No pull-up here |
 | 0, 1, 3 | Boot button and the UART0 console. Leave alone |
 | 6–11 | Integrated SPI flash. Unusable |
 

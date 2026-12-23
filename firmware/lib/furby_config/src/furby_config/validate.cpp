@@ -56,6 +56,9 @@ class Checker {
     if ((use.needs & kPullResistor) != 0 && inputOnly(use.gpio)) {
       warn(use.key, "GPIO 34-39 have no internal resistor, fit an external pull-up");
     }
+    if (use.gpio == 12 && (use.needs & kOutput) == 0) {
+      warn(use.key, "GPIO 12 must be low at power-up, or the module does not start");
+    }
     if (use.gpio == 0) warn(use.key, "GPIO 0 is the boot button and selects download mode");
     if (use.gpio == 1 || use.gpio == 3) warn(use.key, "GPIO 1 and 3 carry the serial console");
   }

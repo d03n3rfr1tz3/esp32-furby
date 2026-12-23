@@ -344,11 +344,11 @@ std::vector<Issue> settingsFromJson(JsonObjectConst object, Settings& settings) 
   for (const JsonPairConst entry : object) {
     const Field* field = findField(entry.key().c_str());
     if (field == nullptr) {
-      issues.push_back({true, entry.key().c_str(), "unknown setting"});
+      issues.push_back({false, entry.key().c_str(), "unknown setting, ignored"});
       continue;
     }
     std::string problem = setField(settings, *field, entry.value());
-    if (!problem.empty()) issues.push_back({true, field->key, std::move(problem)});
+    if (!problem.empty()) issues.push_back({false, field->key, problem + ", using the default"});
   }
   return issues;
 }

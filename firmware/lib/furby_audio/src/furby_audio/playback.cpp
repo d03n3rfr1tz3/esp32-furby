@@ -103,8 +103,11 @@ bool Playback::render(int16_t* out, size_t count) {
       audible = true;
       duck_ = spoken > 0 ? kDuckedLevel : std::min(kJingleLevel, duck_ + 0.05f);
       tone_.render(mix, n, duck_);
+      tone_tail_ = kTailSamples;
     } else {
       duck_ = kJingleLevel;
+      audible = audible || tone_tail_ > 0;
+      tone_tail_ -= std::min(tone_tail_, n);
     }
     const float target = gainOf(volume_);
     for (size_t i = 0; i < n; ++i) {

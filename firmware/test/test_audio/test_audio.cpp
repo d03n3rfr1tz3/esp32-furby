@@ -320,6 +320,22 @@ void test_rtttl_rejects_nonsense() {
   }
 }
 
+void test_the_end_of_a_jingle_leaves_the_speaker_before_it_is_switched_off() {
+  Playback playback;
+  playback.setVolume(100);
+  int16_t block[kBlockSamples];
+  playback.playJingle("t:d=32,o=5,b=200:a");
+  int blocks = 0;
+  int last_loud = 0;
+  while (playback.render(block, kBlockSamples)) {
+    ++blocks;
+    if (peak(std::vector<int16_t>(block, block + kBlockSamples)) > 100) last_loud = blocks;
+  }
+  // The drivers queue four blocks.
+  TEST_ASSERT_GREATER_OR_EQUAL(4, blocks - last_loud);
+  TEST_ASSERT_LESS_THAN(10, blocks - last_loud);
+}
+
 void test_capture_only_queues_while_active() {
   Capture capture;
   capture.configure(250, 0);
@@ -382,6 +398,7 @@ int main() {
   RUN_TEST(test_jingle_plays_alone_and_ducks_under_speech);
   RUN_TEST(test_rtttl_timing_and_pitch);
   RUN_TEST(test_rtttl_rejects_nonsense);
+  RUN_TEST(test_the_end_of_a_jingle_leaves_the_speaker_before_it_is_switched_off);
   RUN_TEST(test_capture_only_queues_while_active);
   RUN_TEST(test_dac_shaping_keeps_what_eight_bits_would_lose);
   RUN_TEST(test_half_rate_filter);

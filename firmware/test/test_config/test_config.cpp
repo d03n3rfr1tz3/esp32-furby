@@ -92,6 +92,12 @@ void test_pin_conflicts_and_impossible_pins() {
   TEST_ASSERT_TRUE(mentions(validateSettings(s), "pins.dac", true));
 
   s = Settings{};
+  TEST_ASSERT_FALSE(mentions(validateSettings(s), "pins.motor_in1", false));
+  s.pins.motor_in1 = 4;
+  s.pins.tilt = 12;
+  TEST_ASSERT_TRUE(mentions(validateSettings(s), "pins.tilt", false));
+
+  s = Settings{};
   s.pins.motor_pwm = 36;
   s.pins.light = 4;
   s.pins.back = 7;
@@ -143,7 +149,9 @@ void test_a_damaged_file_means_defaults() {
     store.loadSettings(s);
     TEST_ASSERT_EQUAL(Settings{}.motion.duty, s.motion.duty);
   }
-  TEST_ASSERT_EQUAL(2, store.loadSettings(s).size());
+  const auto issues = store.loadSettings(s);
+  TEST_ASSERT_EQUAL(2, issues.size());
+  TEST_ASSERT_FALSE_MESSAGE(hasErrors(issues), "leftovers of another version must not lock it");
 }
 
 int main() {

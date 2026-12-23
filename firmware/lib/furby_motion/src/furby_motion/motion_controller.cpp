@@ -324,6 +324,7 @@ void MotionController::startLeg(int32_t signed_steps) {
   next_direction_ = signed_steps >= 0 ? Direction::kForward : Direction::kBackward;
   leg_steps_ = std::abs(signed_steps);
   leg_done_ = 0;
+  if (phase_ == Phase::kPause) return;  // the gearbox gets its rest, whatever is asked for
   if (next_direction_ == direction_) {
     if (phase_ != Phase::kDriving) enter(Phase::kDeadTime);
     return;

@@ -79,6 +79,7 @@ class Playback {
   bool buffering_ = false;
   size_t tail_ = 0;
   ToneGenerator tone_;
+  size_t tone_tail_ = 0;  // still to come out of the driver's queue
   float gain_ = 0;
   float duck_ = 0;
 

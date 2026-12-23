@@ -42,7 +42,8 @@ std::string setField(Settings& settings, const Field& field, JsonVariantConst va
 void writeField(const Settings& settings, const Field& field, JsonObject object);
 
 // The persisted form holds only what differs from the defaults, so a better default reaches a
-// device that never overrode it. Unknown or invalid entries are skipped and reported.
+// device that never overrode it. Unknown or invalid entries, which another firmware version may
+// have left behind, are skipped and reported as warnings.
 void settingsToJson(const Settings& settings, JsonObject object, bool only_changed);
 std::vector<Issue> settingsFromJson(JsonObjectConst object, Settings& settings);
 

@@ -279,6 +279,27 @@ void test_continuous_run_is_limited() {
   TEST_ASSERT_LESS_OR_EQUAL(1, rig.positionError());
 }
 
+void test_a_new_target_does_not_shorten_the_rest_after_a_long_run() {
+  Rig rig;
+  rig.config.max_run_ms = 500;
+  rig.motion.configure(rig.config);
+  rig.homeNow();
+  rig.run(2000);
+  int driven = 0;
+  int rest = 0;
+  for (int i = 0; i < 5000; ++i) {
+    // Always a little ahead, so that the shaft never arrives.
+    if (i % 100 == 0) rig.motion.moveTo(rig.motion.status().position + 150);
+    rig.run(1);
+    if (rig.box.driven && rest == 0) ++driven;
+    if (!rig.box.driven && driven > 0) ++rest;
+    if (rig.box.driven && rest > 0) break;
+  }
+  TEST_ASSERT_GREATER_OR_EQUAL(495, driven);
+  TEST_ASSERT_GREATER_OR_EQUAL(990, rest);
+  TEST_ASSERT_LESS_THAN(1500, rest);
+}
+
 void test_duty_budget_holds_in_every_window() {
   Rig rig;
   rig.config.window_s = 10;
@@ -440,6 +461,7 @@ int main() {
   RUN_TEST(test_slipped_gears_are_noticed_at_the_sync_switch);
   RUN_TEST(test_small_drift_is_corrected_on_the_way);
   RUN_TEST(test_continuous_run_is_limited);
+  RUN_TEST(test_a_new_target_does_not_shorten_the_rest_after_a_long_run);
   RUN_TEST(test_duty_budget_holds_in_every_window);
   RUN_TEST(test_undocked_budget_is_stricter_and_mechanical_limit_identical);
   RUN_TEST(test_reversing_mid_move_waits_for_standstill);
