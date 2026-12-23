@@ -347,7 +347,7 @@ std::vector<Issue> settingsFromJson(JsonObjectConst object, Settings& settings) 
       issues.push_back({false, entry.key().c_str(), "unknown setting, ignored"});
       continue;
     }
-    std::string problem = setField(settings, *field, entry.value());
+    const std::string problem = setField(settings, *field, entry.value());
     if (!problem.empty()) issues.push_back({false, field->key, problem + ", using the default"});
   }
   return issues;
