@@ -4,9 +4,16 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    name: Build firmware
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,24 +28,107 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - run: scripts/lint.sh
+
+  test:
+    name: Unit tests (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [native, native_sanitize]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - run: pio test --project-dir firmware -e ${{ matrix.env }}
+
+  simulate:
+    name: Simulator tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - run: pio run --project-dir firmware -e simulator
+      - name: Leave room for the thread sanitizer's shadow memory
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - run: pytest -n auto
+
+  home-assistant:
+    name: Home Assistant package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: homeassistant/tests/requirements.txt
+      - run: pip install -r homeassistant/tests/requirements.txt
+      - run: pytest
+        working-directory: homeassistant/tests
+
+  benchmark:
+    name: Benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - run: pio test --project-dir firmware -e bench -vv
+
+  build:
+    name: Build firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
 
       - name: Cache PlatformIO
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.platformio
-            ~/.cache/pip
+          path: ~/.platformio
           key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
           restore-keys: pio-${{ runner.os }}-
 
-      - name: Install PlatformIO
-        run: pip install --upgrade platformio
-
-      - name: Unit tests
-        run: pio test --project-dir firmware -e native
+      - run: pip install -r scripts/requirements.txt
 
       - name: Provide a configuration
         run: cp firmware/config.example.h firmware/config.h
 
-      - name: Build
-        run: pio run --project-dir firmware
+      - name: Build and check the size
+        shell: bash
+        run: pio run --project-dir firmware | python scripts/check_size.py
+
+      - name: Install QEMU for the ESP32
+        env:
+          RELEASE: https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20250817
+          ARCHIVE: qemu-xtensa-softmmu-esp_develop_9.2.2_20250817-x86_64-linux-gnu.tar.xz
+          SHA256: 588bfaccd0f929650655d10a580f020c6ba9c131712d8fa519280081b8d126eb
+        run: |
+          sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 libslirp0
+          curl -sSfL "$RELEASE/$ARCHIVE" -o qemu.tar.xz
+          echo "$SHA256  qemu.tar.xz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/qemu" && tar -xJf qemu.tar.xz -C "$RUNNER_TEMP/qemu"
+      - name: Boot it in QEMU
+        run: python scripts/boot_test.py "$RUNNER_TEMP/qemu/qemu/bin/qemu-system-xtensa"

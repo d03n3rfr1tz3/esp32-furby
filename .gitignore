@@ -59,6 +59,10 @@ dkms.conf
 .pioenvs/
 .piolibdeps/
 
+# Python
+__pycache__/
+.pytest_cache/
+
 # Local configuration — credentials live here and never in the repository (NFR-8)
 firmware/config.h
 

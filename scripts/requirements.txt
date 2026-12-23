@@ -1,0 +1,11 @@
+# Everything `scripts/lint.sh` and the test suites need, pinned so that a new release of a tool
+# never turns an unchanged checkout red.
+clang-format==18.1.8
+clang-tidy==18.1.8
+ruff==0.17.8
+yamllint==1.38.0
+platformio==6.1.19
+pytest==9.2.0
+pytest-asyncio==1.5.0
+pytest-xdist==3.9.0
+wyoming==1.12.0

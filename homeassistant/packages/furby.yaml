@@ -1,0 +1,340 @@
+# The Furby's voice: which phrase answers which event, in which voice, and how it gets out.
+#
+# Installation and use: homeassistant/README.md. The entities are those of a device named
+# d03n3rFurby; with another FURBY_HOSTNAME, replace `d03n3rfurby` throughout.
+#
+#   script.furby_phrase   an event happened  -> picks a line from the catalogue
+#   script.furby_speak    a text to say      -> waits its turn
+#   script.furby_alarm    a text to shout    -> interrupts, day or night
+
+script:
+  furby_phrase:
+    alias: "Furby: phrase"
+    description: Says the line that belongs to an event.
+    icon: mdi:comment-quote
+    mode: queued
+    max: 25
+    fields:
+      phrase:
+        description: An event, or one particular line of the catalogue.
+        required: true
+        example: DoorBell
+        selector:
+          text:
+      serious:
+        description: Force or forbid the escalated line. By default a repetition decides.
+        selector:
+          boolean:
+      animation:
+        description: The movement that goes with it.
+        example: nod
+        selector:
+          text:
+      mode:
+        description: The personality to speak as. Defaults to the current one.
+        selector:
+          select:
+            options: [normal, cute, evil]
+    variables:
+      # Seconds within which an event counts as repeated.
+      escalation_window: 600
+      # These interrupt whatever is being said, and ignore quiet hours.
+      alarms: [FireAlarm, WaterAlarm, IntruderAlarm]
+      # What the Furby itself asks for has one line per personality.
+      aliases:
+        Boot: {normal: 001-Cute-Boot, cute: 001-Cute-Boot, evil: 001-Evil-Boot}
+        Mode: {normal: 002-Cute-Mode, cute: 002-Cute-Mode, evil: 002-Evil-Mode}
+        LowBattery: {normal: 003-Low-Battery, cute: 003-Low-Battery, evil: 003-Low-Battery}
+      # The key is the event. Three endings are optional and have a meaning:
+      #   -Serious        said instead when the event repeats
+      #   -Variant-<any>  an alternative; one of them all is picked at random
+      #   -Cute, -Evil    said instead in that mode
+      catalogue:
+        # --- system
+        001-Cute-Boot: "Förby einsatzbereit!"
+        001-Evil-Boot: "Förby einsatzbereit!"
+        002-Cute-Mode: "Zerstörungsmodus, deaktiviert!"
+        002-Evil-Mode: "Zerstörungsmodus, aktiviert!"
+        003-Low-Battery: "Förby nach Hause transportieren!"
+        # --- house and doorbells
+        DoorBell: "Mach doch mal einer die Tür auf!"
+        DoorBell-Serious: "Alter, ist da jemand auf der Klingel eingeschlafen?"
+        Door-Open-from-Outside: "Willkommen zu Hause, Bewohner!"
+        MailBell: "Wer hat denn nun schon wieder was in den Briefkasten geworfen?"
+        MailBell-Serious: "Alter, wie lange kann man denn brauchen um etwas in den Briefkasten zu legen?"
+        PhoneBell: "Seid ihr taub? Das Telefon hat gebimmelt!"
+        PhoneBell-Serious: "Seid ihr taub? Das Telefon hat ganz schön lange gebimmelt!"
+        PrinterBell: "Hui, da liegt was neues im 3D Drucker!"
+        WashBell: "Die Wäsche ist fertig gewaschen. Kümmer sich doch mal einer darum!"
+        DishBell: "Hey, der Spüli ist fertig!"
+        BirdBell: "Heeh? Wenn dann hast du hier einen Vogel!"
+        # --- climate and air
+        AirQuality: "Bah, hier ist dicke Luft!"
+        AirQuality-Serious: "Ihr habt die Frau gehört, jetzt macht doch endlich mal!"
+        AirQuality-OpenWindow: "Ja verdammt, machen wir doch schon!"
+        AirHumidity: "Heul doch!"
+        AirHumidity-Serious: "Ich schick dich gleich in die Wüste?"
+        ClimateWarning: "Panik, Panik!"
+        ClimateWarning-Serious: "Klingt schlau was die Frau da sagt."
+        Balcony-Open-Cold: "Pass auf, es ist kalt draußen!"
+        Balcony-Open-Hot: "OMG, was tust du? Es ist viel zu warm draußen!"
+        # --- weather
+        WeatherWarning-Rain: "Ach, wir sind doch nicht aus Zucker!"
+        WeatherWarning-Rain-Serious: "Bestimmt nur bisschen Nieselregen!"
+        WeatherWarning-Sun: "Genau, sonst verbrennst du dich!"
+        WeatherProbe: "Hui, da bin ich schon ganz aufgeregt!"
+        WeatherProbe-Serious: "Schnell, schnapp sie dir!"
+        # --- alarms
+        FireAlarm: "FEUER, FEUER, FEUER! Alle raus hier!"
+        WaterAlarm: "Ohje, da ist Wasser, wo es nicht hingehört!"
+        IntruderAlarm: "Oh, hallo lieber Einbrecher. Bitte freundlich lächeln für die Kamera!"
+        # --- media and gaming
+        Kodi-Movie-Start: "Ist der Film auf deutsch? Weil, my english is not the yellow from the egg."
+        Kodi-Music-Start: "Yeah, machen wir jetzt eine PAAHRTYYYY??"
+        Kodi-Show-Start: "Oh supi, die Folge hab ich lange nicht mehr gesehen!"
+        Twitch-Start: "Ist das dieses Schtreaming von dem immer alle reden?"
+        Twitch-Stop: "Das war ein schöner Stream heute."
+        RetroPie-Start: "Ich möchte ein Spiel spielen!"
+        RetroPie-Stop: "Och, noch fünf Minuten bitte!"
+        RetroPie-Variant-GB: "Hach, der GameBoy, mein alter Kumpel"
+        RetroPie-Variant-N64: "Ein bisschen Nintento 64 geht immer!"
+        RetroPie-Variant-PSX: "Jaa, lass uns PlayStation spielen!"
+        RaidLog: "Und, bist du Top DPS?"
+        RocketLog: "Und, hast du gewonnen?"
+        # --- presence (paxcount)
+        PaxCount: "Sei doch ruhig da drüben!"
+        PaxCount-Serious: "Ja die sind alle nur hier um mich zu bestaunen!"
+        PaxCount-Variant-Bananen: "Was, Bananen, wo? BANANANA-BANANANANEN, will ich auch!"
+        PaxCount-Variant-Freibier: "Ich würd auch ein Bier nehmen, bitte!"
+        PaxCount-Variant-Party: "Siehst du hier jemanden feiern?"
+        # --- other devices
+        UselessBox-Idle-Pre: "Hey Tucan, alles fit in deiner Kiste?"
+        UselessBox-Idle-Post: "Ganz deiner Meinung, Tucan!"
+    sequence:
+      - variables:
+          speak_as: "{{ mode | default(states('select.d03n3rfurby_mode'), true) }}"
+          event: "{{ aliases.get(phrase, {}).get(speak_as, phrase) }}"
+          last: "{{ (state_attr('sensor.furby_phrase_history', 'history') or {}).get(event, {}) }}"
+          repeated: "{{ as_timestamp(now()) - last.get('at', 0) < escalation_window }}"
+          escalate: "{{ repeated if serious is not defined or serious is none else serious }}"
+          candidates: >-
+            {% set for_mode = event ~ '-' ~ speak_as | capitalize %}
+            {% if escalate and event ~ '-Serious' in catalogue %}
+              {{ [event ~ '-Serious'] }}
+            {% elif for_mode in catalogue %}
+              {{ [for_mode] }}
+            {% else %}
+              {{ catalogue | select('match', '^' ~ event ~ '(-Variant-.*)?$') | list }}
+            {% endif %}
+          unused: "{{ candidates | reject('eq', last.get('line')) | list }}"
+          line: "{{ (unused or candidates or ['']) | random }}"
+      - if: "{{ line == '' }}"
+        then:
+          - stop: There is no such phrase in the catalogue.
+            error: true
+      - event: furby_phrase
+        event_data:
+          event: "{{ event }}"
+          line: "{{ line }}"
+      - action: script.turn_on
+        target:
+          entity_id: "script.furby_{{ 'alarm' if event in alarms else 'speak' }}"
+        data:
+          variables:
+            message: "{{ catalogue[line] }}"
+            mode: "{{ speak_as }}"
+            animation: "{{ animation | default('startle' if event in alarms else '', true) }}"
+
+  furby_speak:
+    alias: "Furby: speak"
+    description: Says any text. One after the other; an alarm goes first.
+    icon: mdi:account-voice
+    mode: queued
+    max: 10
+    fields: &speak_fields
+      message:
+        required: true
+        example: Hallo!
+        selector:
+          text:
+      mode:
+        description: The personality to speak as. Defaults to the current one.
+        selector:
+          select:
+            options: [normal, cute, evil]
+      animation:
+        description: The movement that goes with it.
+        selector:
+          text:
+    sequence:
+      # Never into a conversation: Home Assistant would break it off. After a restart, the voice
+      # connection also comes up later than the controls.
+      - wait_template: >-
+          {{ is_state('script.furby_alarm', 'off')
+             and is_state('assist_satellite.d03n3rfurby', 'idle') }}
+        timeout: "00:01:00"
+      - action: script.furby_voice
+        data:
+          mode: "{{ mode | default(states('select.d03n3rfurby_mode'), true) }}"
+      - action: mqtt.publish
+        data:
+          topic: furby/d03n3rfurby/set/speak_hint
+          payload: "{{ {'priority': 'normal', 'animation': animation | default('')} | to_json }}"
+      - action: assist_satellite.announce
+        target:
+          entity_id: assist_satellite.d03n3rfurby
+        data:
+          message: "{{ message }}"
+          preannounce: false
+
+  furby_alarm:
+    alias: "Furby: alarm"
+    description: Says a text at once and at alarm volume, whatever the time.
+    icon: mdi:alarm-light
+    mode: queued
+    max: 10
+    fields: *speak_fields
+    sequence:
+      - variables:
+          result: {said: false}
+      - action: script.furby_voice
+        continue_on_error: true
+        data:
+          mode: "{{ mode | default(states('select.d03n3rfurby_mode'), true) }}"
+      # Home Assistant refuses an announcement while another one is on its way to the Furby. The
+      # hint cuts that one short; then it is a matter of asking again.
+      - repeat:
+          until: "{{ result.said or repeat.index >= 10 }}"
+          sequence:
+            - action: mqtt.publish
+              data:
+                topic: furby/d03n3rfurby/set/speak_hint
+                payload: "{{ {'priority': 'alarm', 'animation': animation | default('')} | to_json }}"
+            - wait_template: "{{ is_state('assist_satellite.d03n3rfurby', 'idle') }}"
+              timeout: "00:00:02"
+            - action: script.furby_announce
+              continue_on_error: true
+              response_variable: result
+              data:
+                message: "{{ message }}"
+
+  # Tells the caller through its response whether Home Assistant accepted the announcement.
+  furby_announce:
+    alias: "Furby: announce (internal)"
+    mode: single
+    fields:
+      message:
+        required: true
+        selector:
+          text:
+    variables:
+      done: {said: true}
+    sequence:
+      - action: assist_satellite.announce
+        target:
+          entity_id: assist_satellite.d03n3rfurby
+        data:
+          message: "{{ message }}"
+          preannounce: false
+      - stop: said
+        response_variable: done
+
+  furby_voice:
+    alias: "Furby: choose the voice"
+    description: Selects the Assist pipeline, and with it the voice, that belongs to a mode.
+    icon: mdi:account-music
+    mode: queued
+    fields:
+      mode:
+        required: true
+        selector:
+          select:
+            options: [normal, cute, evil]
+    variables:
+      # The names of three Assist pipelines that differ in their voice. `preferred` is the default
+      # pipeline, so this works before any have been made.
+      pipelines:
+        normal: preferred
+        cute: Furby cute
+        evil: Furby evil
+      wanted: "{{ pipelines.get(mode, 'preferred') }}"
+    sequence:
+      - if: >-
+          {{ wanted in (state_attr('select.d03n3rfurby_assistant', 'options') or [])
+             and not is_state('select.d03n3rfurby_assistant', wanted) }}
+        then:
+          - action: select.select_option
+            target:
+              entity_id: select.d03n3rfurby_assistant
+            data:
+              option: "{{ wanted }}"
+
+template:
+  # What was said last for each event, and when. Survives a restart of Home Assistant.
+  - triggers:
+      - trigger: event
+        event_type: furby_phrase
+    sensor:
+      - name: Furby phrase history
+        unique_id: furby_phrase_history
+        icon: mdi:history
+        state: "{{ trigger.event.data.line }}"
+        attributes:
+          history: >-
+            {{ dict(this.attributes.get('history') or {}, **{
+                 trigger.event.data.event: {
+                   'line': trigger.event.data.line,
+                   'at': as_timestamp(trigger.event.time_fired)}}) }}
+
+automation:
+  - id: furby_requested_phrase
+    alias: "Furby: say what it asks for"
+    description: Start-up, a new mode, an empty battery, and phrases from its reaction table.
+    mode: queued
+    triggers:
+      - trigger: mqtt
+        topic: furby/d03n3rfurby/event/phrase_requested
+    actions:
+      - action: script.furby_phrase
+        data:
+          phrase: "{{ trigger.payload_json.phrase }}"
+          mode: "{{ trigger.payload_json.mode }}"
+          serious: false
+
+  - id: furby_voice_follows_mode
+    alias: "Furby: answer in the voice of the mode"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: select.d03n3rfurby_mode
+        to: [normal, cute, evil]
+      # The pipeline select appears with the voice connection.
+      - trigger: state
+        entity_id: select.d03n3rfurby_assistant
+        from: unavailable
+      # A phrase may have been spoken as somebody else.
+      - trigger: state
+        entity_id: [script.furby_speak, script.furby_alarm]
+        to: "off"
+    conditions: >-
+      {{ is_state('script.furby_speak', 'off') and is_state('script.furby_alarm', 'off') }}
+    actions:
+      - action: script.furby_voice
+        data:
+          mode: "{{ states('select.d03n3rfurby_mode') }}"
+
+  - id: furby_voice_changed
+    alias: "Furby: listen again after a change of voice"
+    description: >-
+      Home Assistant stops listening for the wake word when the pipeline changes, and does not
+      tell the Furby.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: select.d03n3rfurby_assistant
+        not_to: [unavailable, unknown]
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: furby/d03n3rfurby/set/voice_changed
+          payload: ""

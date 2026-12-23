@@ -30,7 +30,7 @@ No meter needed for most of these. Each closes or unblocks something.
 | --- | --- | --- |
 | 2.1 | **Verify the pin map against the board.** Every row in `hardware.md §2` is marked *plan*, and the plan is a transcription — a continuity check per pin is the only thing that turns them into fact | `hardware.md §2`, changing rows from *plan* to *measured* |
 | 2.2 | **The TB6612's STBY pin** — is it tied high on the breakout, on a GPIO, or floating? | `hardware.md §1`, and it settles a loose end of [HW-D4](FSD.md#hw-d4--motor-driver) |
-| 2.3 | **The ESP32 module and its flash size** — read it off the can | `hardware.md §1`. [F-70](FSD.md#f-70--update-and-recovery) needs it to choose a partition scheme |
+| 2.3 | **The ESP32 module and its flash size** — read it off the can | `hardware.md §1`. The partition table of [F-70](FSD.md#f-70--update-and-recovery) needs at least 4 MB; the serial console reports the size at start-up |
 | 2.4 | **The Qi receiver** — 5 W (BPP) or 15 W (EPP)? | `hardware.md §5.1`, an open sub-question of [HW-D5](FSD.md#hw-d5--power) |
 | 2.5 | **Space left in the head**, alongside the IR pair, the light sensor and a microphone-to-be. Is a second LED reachable without taking the head further apart? | `hardware.md §7`. This is the **last gate on [HW-D9](FSD.md#hw-d9--a-second-eye-colour-channel)** — the GPIO is already available |
 | 2.6 | **Is there a MOSFET on the eye LEDs, and which part?** Q2 with a 10 kΩ gate pull-down says yes | `hardware.md §1`. Does not affect firmware; worth recording while the case is open |
@@ -39,6 +39,7 @@ No meter needed for most of these. Each closes or unblocks something.
 
 The rig from [FSD §8.1](FSD.md#81-the-bench-prototype-m0). These are the numbers three decisions
 are waiting on, and none of them can be reasoned out.
+[commissioning.md](commissioning.md#5-enter-what-was-measured) says which setting each one becomes.
 
 | # | Measure | Settles |
 | --- | --- | --- |
@@ -65,7 +66,7 @@ None are urgent before M2, but all of them are cheaper while the Furby is alread
 | 4.3 | **Separate motor rail with ≥ 470 µF at the driver.** Vmotor currently shares one net with the ESP32's VIN, and the design has no capacitor anywhere | [HW-D5](FSD.md#hw-d5--power), "mandatory, from day one" — this is the brownout protection |
 | 4.4 | **STBY on a GPIO** if 2.2 finds it floating | [HW-D4](FSD.md#hw-d4--motor-driver). A GPIO beats a tie to 3V3: it gives [F-72](FSD.md#f-72--motor-safety-limits) a hard cut that does not depend on the PWM pin behaving |
 | 4.5 | **Microphone**, once [HW-D2](FSD.md#hw-d2--microphone) is settled | [F-41](FSD.md#f-41--microphone-chain) |
-| 4.6 | **Amplifier**, once [HW-D3](FSD.md#hw-d3--speaker-and-amplifier) is settled | [F-40](FSD.md#f-40--audio-output-chain) |
+| 4.6 | **Amplifier**, once [HW-D3](FSD.md#hw-d3--speaker-and-amplifier) is settled. The internal-DAC variant needs GPIO 25 or 26, so the tummy or tongue switch has to move | [F-40](FSD.md#f-40--audio-output-chain) |
 | 4.7 | **Second eye colour channel** — only if 2.5 finds room | [HW-D9](FSD.md#hw-d9--a-second-eye-colour-channel) |
 
 Spare capacity worth remembering: **channel B of the TB6612 is entirely unused**, a free second

@@ -19,7 +19,10 @@ ESPHome is preferred but not mandatory — see `ARCH-D1` in the FSD.
   decisions, the phrase catalogue, and the knowledge salvaged from the earlier Arduino sketch.
   Read it before proposing anything.
 - **`docs/hardware.md`** — pin map, wiring and measurements taken on the real device.
-  *(To be created in milestone M0.)*
+- **`docs/commissioning.md`** — from the first flash to a calibrated Furby; which measurement
+  becomes which setting.
+- **`firmware/test/README.md`** — the unit tests, simulator, benchmarks and boot test, and how to
+  run them.
 - **`README.md`** — short project overview and entry point.
 
 ---

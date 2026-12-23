@@ -1,0 +1,6 @@
+# Separate from scripts/requirements.txt: it brings Home Assistant itself along (2026.10.4), which
+# needs Python 3.14.
+pytest-homeassistant-custom-component==0.13.375
+paho-mqtt==2.1.0
+# The version this Home Assistant pins; its test helpers patch into it.
+habluetooth==7.1.2

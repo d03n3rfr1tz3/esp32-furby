@@ -1,8 +1,7 @@
 # Functional Specification Document — ESP32 Furby
 
 **Project:** `esp32-furby` — a 1998 Furby refurbished with an ESP32 brain
-**Status:** Draft 2 — framework and transport decided, hardware decisions partly open
-**Last updated:** 2026-09-12
+**Status:** see the [feature overview](#91-overview-and-status); hardware decisions partly open
 
 ---
 
@@ -198,7 +197,7 @@ the encoding rule. Their raw timings are known; what they *mean* is not. See
 | [ARCH-D1](#51-arch-d1--firmware-framework) | Firmware framework | Custom firmware, no ESPHome |
 | [ARCH-D2](#52-arch-d2--home-assistant-voice-transport) | Voice transport | Wyoming satellite |
 | [ARCH-D3](#53-arch-d3--framework-flavour-and-toolchain) | Framework flavour and toolchain | PlatformIO + Arduino via `pioarduino` |
-| [ARCH-D4](#54-arch-d4--control-and-event-transport) | Control and event transport | **Open** — MQTT with HA discovery recommended |
+| [ARCH-D4](#54-arch-d4--control-and-event-transport) | Control and event transport | MQTT with Home Assistant discovery |
 
 ### 5.1 ARCH-D1 — Firmware framework
 
@@ -232,7 +231,8 @@ three of its consequences make Wyoming the better fit rather than merely the saf
   ([NFR-8](#11-non-functional-requirements)).
 - Text-to-speech arrives as **raw PCM**, so no MP3 or WAV decoder is needed for assistant answers
   ([F-40](#f-40--audio-output-chain)).
-- [F-61 `speak()`](#f-61--speak-interface) maps directly onto `assist_satellite.announce`.
+- [F-61 `speak()`](#f-61--speak-interface) maps onto `assist_satellite.announce`, which carries
+  the audio; its priority and animation travel ahead of it over MQTT.
 
 **Scope limit — read this before designing [§10](#10-home-assistant-interface).** Wyoming solves
 *voice*, not *integration*. A satellite entity provides `assist_satellite` and a wake-word select
@@ -243,8 +243,9 @@ and nothing else: none of the controls in [§10.1](#101-exposed-controls) and no
 
 **PlatformIO with the Arduino-ESP32 3.x core, via the `pioarduino` platform fork.**
 
-Arduino over ESP-IDF because it maximises reuse of the T-Watch modules and ESP8266Audio works
-directly; the cost is a dependency on a community fork.
+Arduino over ESP-IDF because it matches the T-Watch project and brings OTA, mDNS and a file system
+ready to use, while the IDF drivers underneath stay accessible for motor, audio and MQTT; the cost
+is a dependency on a community fork. The only external library is ArduinoJson.
 
 That fork is not optional and is load-bearing for
 [F-02](#f-02--repository-layout-build-and-validation): the official
@@ -253,16 +254,14 @@ That fork is not optional and is load-bearing for
 
 ### 5.4 ARCH-D4 — Control and event transport
 
-**Open.** [ARCH-D2](#52-arch-d2--home-assistant-voice-transport) covers voice only, so a second
-transport carries the control surface and events of [§10](#10-home-assistant-interface).
+**MQTT with Home Assistant discovery.** [ARCH-D2](#52-arch-d2--home-assistant-voice-transport)
+covers voice only; MQTT carries the control surface and events of
+[§10](#10-home-assistant-interface). Entities appear in Home Assistant without an integration to
+write or maintain, and events become topics an automation can trigger on. It costs a dependency on
+the broker, which is Home Assistant's own.
 
-| Option | Assessment |
-| --- | --- |
-| **MQTT with Home Assistant discovery** *(recommended)* | Entities appear without writing a Home Assistant integration; events become topics; the legacy sketch already spoke MQTT. Adds a broker as a dependency. |
-| Custom Home Assistant integration over a private API | Full control over the entity model; a HACS component to write and maintain. |
-| REST on the device plus `rest_command` / template entities | No broker, but the entity model is hand-assembled in YAML and events need polling or webhooks. |
-
-Resolve before [M4](#8-milestones); [F-50](#f-50--mode-manager) is the first feature that needs it.
+The two alternatives lose on upkeep: a custom integration is a second code base to keep in step
+with Home Assistant, and REST needs a hand-assembled entity model plus polling or webhooks.
 
 ---
 
@@ -318,14 +317,32 @@ All modules are plain firmware modules under [ARCH-D1](#51-arch-d1--firmware-fra
 
 | Module | Responsibility | Implementation |
 | --- | --- | --- |
-| `furby_motion` | Motor drive, encoder counting, homing, cam angle control, safety | Plain C++; interrupt-driven encoder counter |
-| `furby_pose` | Named poses, animation sequencer, talk animation | Plain C++ over `furby_motion` |
-| `furby_sense` | Switch debouncing, light sensor, dock state, derived events | Plain C++; light sensor on ADC1 ([HW-D1](#hw-d1--mcu-choice)) |
-| `furby_ir` | Furby IR codec on top of raw timings | Plain C++; the codec is arithmetic, see [A3](#a3-the-infrared-protocol-decoded) |
-| `furby_audio` | Microphone capture + DSP, speaker output, volume | Own DSP after [B1](#b1-audio-dsp-parameters); ESP8266Audio for RTTTL and diagnostic tones |
-| `furby_assist` | Wyoming satellite server — TCP listener, discovery, event handling | New; reuses `furby_audio` for capture and playback |
-| `furby_persona` | Mode state, reaction table, idle behaviour, speak() entry point | Plain C++ |
-| `furby_link` | Control and event transport to Home Assistant | Per [ARCH-D4](#54-arch-d4--control-and-event-transport) — MQTT with discovery, recommended |
+| `furby_core` | Time, ring buffer, mailbox between tasks, logging | No dependencies |
+| `furby_config` | Every tunable value with default, bounds and help text; validation; storage | One table drives web page, JSON and checks |
+| `furby_motion` | Encoder tracking, homing, cam angle control, safety limits | Ticks every millisecond in its own task |
+| `furby_pose` | Named poses, animation sequencer, talk animation | Over `furby_motion` |
+| `furby_sense` | Switch gestures, light sensor, dock state, battery | State machines over timestamped samples |
+| `furby_eyes` | Eye patterns, layered by importance | See [F-22](#f-22--eye-lighting) |
+| `furby_ir` | Furby IR codec on top of raw timings | Arithmetic, see [A3](#a3-the-infrared-protocol-decoded) |
+| `furby_audio` | Microphone DSP, resampling, playback, volume, RTTTL tones | Own DSP after [B1](#b1-audio-dsp-parameters) |
+| `furby_assist` | Wyoming satellite server and conversation state machine | BSD sockets, runs on the device and on Linux |
+| `furby_policy` | What is allowed at this time and in this dock state | The single decision point of [F-71](#f-71--quiet-hours-enforcement) |
+| `furby_persona` | Modes, reaction table, idle behaviour | The table is data, not code |
+| `furby_link` | Controls, state and events for Home Assistant | MQTT with discovery ([ARCH-D4](#54-arch-d4--control-and-event-transport)) |
+| `furby_app` | Behaviour: connects all of the above; JSON interface of the web page | Talks to the board through an interface |
+| `furby_system` | Failed-start counter, network supervision | See [F-70](#f-70--update-and-recovery) |
+
+The layer that touches hardware is `firmware/src/`: thin adapters behind the interfaces of these
+modules. Motion, audio and the Wyoming connection each have a task of their own; behaviour runs in
+the main loop. `firmware/src/main.cpp` lists them.
+
+**Memory** is the scarce resource, not speed. Everything large is created after start-up, the web
+page streams what is big, and CI boots the image in an emulator to check what is left before WiFi
+takes its share. The diagnostics report the lowest value ever seen.
+
+**Configuration.** Credentials are compiled in from the ignored `config.h`. Everything else — pins,
+calibration, schedule, poses, reactions — lives on the device as JSON and is edited on its
+password-protected web page. The motor stays locked until it is released there.
 
 **Transport split.** `furby_assist` carries voice and announcements
 ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)); `furby_link` carries the controls and
@@ -404,6 +421,11 @@ surprise rather than the baseline. Note that the T-Watch's gain table reaching *
 that heavy gain plus DSP is normal in this class of device — see
 [Appendix B](#b1-audio-dsp-parameters).
 
+The firmware supports all three, plus either speaker path of [HW-D3](#hw-d3--speaker-and-amplifier);
+choosing is a setting. Three of the drivers — PDM microphone, analogue microphone, internal DAC —
+need the same peripheral, I2S0. The Furby therefore never records while it plays, which it could not
+make use of anyway without echo cancellation.
+
 #### HW-D3 — Speaker and amplifier
 
 | Option | Pros | Cons |
@@ -416,7 +438,8 @@ that heavy gain plus DSP is normal in this class of device — see
 needs an amplifier exactly like the I²S path does. Likewise the original electret needs a
 preamplifier, because the original one left with the mainboard. Module count is therefore
 effectively the same in every variant (~2 small boards); the internal DAC saves two GPIOs, not a
-module.
+module. It exists on **GPIO 25 and 26 only**, which carry the tummy and tongue switches, so choosing
+it means moving one of them.
 
 **Measurement task:** measure the original speaker's DC resistance to infer impedance, then drive
 it from a bench amplifier with a TTS sample. **Judge intelligibility, not fidelity** — a Furby is
@@ -598,7 +621,7 @@ single-channel in M2 regardless; a second channel extends it rather than changin
 
 | ID | Milestone | Contents | Exit criterion |
 | --- | --- | --- | --- |
-| **M0** | Decisions & measurements | ARCH-D1/D2/D3 ✅, HW-D1/D4/D5/D6/D7/D8 ✅; remaining: ARCH-D4, HW-D2, HW-D3, HW-D9. Includes the **bench prototype** in [§8.1](#81-the-bench-prototype-m0) | All decisions resolved and recorded in §13, each measurement-gated one backed by a number from the bench |
+| **M0** | Decisions & measurements | ARCH-D1/D2/D3/D4 ✅, HW-D1/D4/D5/D6/D7/D8 ✅; remaining: HW-D2, HW-D3, HW-D9. Includes the **bench prototype** in [§8.1](#81-the-bench-prototype-m0) | All decisions resolved and recorded in §13, each measurement-gated one backed by a number from the bench |
 | **M1** | Foundation | F-01, F-02 | Device boots, is reachable, can be updated over the air |
 | **M2** | Motion | F-10, F-11, F-20, F-21, F-22 | The Furby homes, holds named poses, and reacts physically to touch |
 | **M3** | Audio & voice | F-40, F-41, F-42, F-45 | The Furby is a Wyoming satellite in Home Assistant and a full voice interaction works end to end, push-to-talk and docked wake word |
@@ -640,8 +663,41 @@ skeleton. Everything else in M1 waits until M0's numbers are in, because
 ## 9. Feature Catalogue
 
 Each feature: **Goal** — one sentence. **Description** — what it does. **Acceptance** — how we
-know it works. **Depends on** — prerequisites. A **Status** line appears only where a feature
-is no longer simply `planned`.
+know it works. **Depends on** — prerequisites.
+
+### 9.1 Overview and status
+
+⬜ planned · 🟨 partly implemented · 🟩 software complete, acceptance on the device outstanding ·
+✅ accepted
+
+|  | ID | Feature | Milestone | Outstanding |
+| :---: | --- | --- | --- | --- |
+| 🟩 | [F-01](#f-01--base-node) | Base node | M1 | Access-point power cycle, OTA update, ten minutes without WiFi |
+| ✅ | [F-02](#f-02--repository-layout-build-and-validation) | Repository layout, build and validation | M1 | — |
+| 🟩 | [F-10](#f-10--motor-control-with-homing) | Motor control with homing | M2 | Repeatability, stall by hand, same zero after a power cycle; steps per revolution, duty, braking |
+| 🟩 | [F-11](#f-11--named-poses-and-animation-sequencer) | Named poses and animation sequencer | M2 | The pose table: every angle has to be calibrated on the real gearbox |
+| 🟩 | [F-12](#f-12--talk-animation) | Talk animation | M4 | Mouth poses; look of a spoken sentence |
+| 🟩 | [F-20](#f-20--switch-inputs) | Switch inputs | M2 | Tilt switch is not wired; an hour of idling without phantom triggers |
+| 🟩 | [F-21](#f-21--light-sensor) | Light sensor | M2 | Thresholds against the real LDR |
+| 🟩 | [F-22](#f-22--eye-lighting) | Eye lighting | M2 | Distinguishable across a room; whether PWM dims without flicker |
+| 🟩 | [F-30](#f-30--infrared-receive) | Infrared receive | M6 | A second Furby or a captured code; a household remote |
+| 🟩 | [F-31](#f-31--infrared-transmit) | Infrared transmit | M6 | A second Furby; loopback; meaning of #2 and #8 |
+| 🟩 | [F-40](#f-40--audio-output-chain) | Audio output chain | M3 | HW-D3; intelligibility at listening distance |
+| 🟩 | [F-41](#f-41--microphone-chain) | Microphone chain | M3 | HW-D2; level at 1 m; motor noise |
+| 🟩 | [F-42](#f-42--voice-assistant-pipeline) | Voice assistant pipeline | M3 | HW-D2, HW-D3; the dock signal is not wired; a "Hey Furby" model |
+| 🟩 | [F-43](#f-43--mode-dependent-voice) | Mode-dependent voice | M4 | Three pipelines with fitting voices in Home Assistant |
+| 🟩 | [F-44](#f-44--assistant-state-feedback) | Assistant state feedback | M4 | Distinguishable across a room |
+| 🟩 | [F-45](#f-45--volume-and-quiet-hours) | Volume and quiet hours | M3 | The dock signal is not wired; night volume by ear |
+| 🟩 | [F-50](#f-50--mode-manager) | Mode manager | M4 | Effect on the device |
+| 🟩 | [F-51](#f-51--sensor-reaction-mapping) | Sensor reaction mapping | M4 | Effect on the device |
+| 🟩 | [F-52](#f-52--idle-and-ambient-behaviour) | Idle and ambient behaviour | M4 | Natural look; darkness threshold |
+| 🟩 | [F-60](#f-60--phrase-catalogue) | Phrase catalogue | M5 | Automations for the household's own devices |
+| 🟩 | [F-61](#f-61--speak-interface) | Speak interface | M5 | Voice and movement on the device |
+| 🟩 | [F-62](#f-62--events-to-home-assistant) | Events to Home Assistant | M5 | Events from the real sensors |
+| 🟨 | [F-63](#f-63--diagnostics) | Diagnostics | M5 | Charge state has no signal of its own; dashboard on the device |
+| 🟩 | [F-70](#f-70--update-and-recovery) | Update and recovery | M6 | OTA from the normal state; recovery from a deliberately broken build |
+| 🟩 | [F-71](#f-71--quiet-hours-enforcement) | Quiet-hours enforcement | M6 | Boundary times on the device |
+| 🟩 | [F-72](#f-72--motor-safety-limits) | Motor safety limits | M6 | Limits that suit the measured motor; five minutes of talking |
 
 ### Foundation
 
@@ -668,16 +724,12 @@ is no longer simply `planned`.
   The suite runs on the development machine, not the device, which puts a design constraint on
   every module that follows: hardware-independent logic lives in its own `lib/` module and does
   not include `Arduino.h`, so a test can link it directly. `firmware/test/README.md` holds the
-  convention.
+  convention. The same CI run checks formatting and static analysis (`scripts/lint.sh`), repeats
+  the suite under sanitizers and holds the firmware to a size budget.
 - **Acceptance:** a clean checkout builds; the test suite runs without an ESP32 attached; CI
   fails both on a deliberately broken build and on a failing test; no credentials are present
   in the repository.
 - **Depends on:** ARCH-D1, ARCH-D3.
-- **Status:** the layout, the pinned build, the host test suite and the CI job exist, and a
-  clean checkout compiles and tests green. What the firmware compiles is a skeleton that drives
-  no hardware — that is [F-01](#f-01--base-node)'s job, and it waits on M0. The suite is
-  likewise a harness with one smoke test: there is no behaviour to test until the first module
-  from [§6.3](#63-module-boundaries) exists.
 - **Milestone:** M1.
 
 ### Motion
@@ -724,9 +776,8 @@ is no longer simply `planned`.
 #### F-12 — Talk animation
 
 - **Goal:** the mouth moves while the Furby speaks.
-- **Description:** while audio is playing, the mouth is animated. Two possible drivers, to be
-  chosen during implementation: a simple oscillation for the duration of playback, or an
-  envelope-follower on the outgoing audio so the mouth tracks loudness. Must respect the motor
+- **Description:** while audio is playing, an envelope follower on the outgoing audio opens and
+  closes the mouth, so that it tracks the syllables. Must respect the motor
   duty-cycle limits from [F-72](#f-72--motor-safety-limits) — a long answer must not run the
   motor continuously.
 - **Acceptance:** a spoken sentence produces mouth movement that starts and stops with the
@@ -768,7 +819,7 @@ is no longer simply `planned`.
 - **Goal:** the eyes light up, and say something by *how* they light up.
 - **Description:** the eyes are one red channel on one GPIO ([HW-D8](#hw-d8--eye-leds)), exposed
   as a switchable light. Because there is no colour to vary, the expressive vocabulary is
-  temporal: **off, steady, slow pulse, fast blink**, and a named pattern is what the rest of the
+  temporal: **off, steady, slow pulse, double blink, fast blink**, and a named pattern is what the rest of the
   firmware asks for — never a colour. The assistant states of
   [F-44](#f-44--assistant-state-feedback) and the modes of [F-50](#f-50--mode-manager) each map
   onto one pattern, and the mapping is a table, not code.
@@ -823,10 +874,9 @@ is no longer simply `planned`.
 - **Acceptance:** a TTS response plays intelligibly at a normal listening distance; volume
   changes take effect immediately; a diagnostic tone confirms the path without any network.
 - **Depends on:** F-01, HW-D1, HW-D3.
-- **Implementation note:** assistant answers arrive as **raw PCM chunks** over Wyoming
-  ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)), so **no MP3 or WAV decoder is needed**
-  for them — the chunks go straight to the output. ESP8266Audio remains useful for RTTTL jingles
-  and diagnostic tones ([Appendix B4](#b2-microphone-and-speaker-drivers)).
+- **Implementation note:** assistant answers and announcements arrive as **raw PCM chunks** over
+  Wyoming ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)), so no decoder is needed; they
+  are resampled to 16 kHz. Signals and diagnostic tones are RTTTL, rendered by `furby_audio`.
 - **Milestone:** M3.
 
 #### F-41 — Microphone chain
@@ -853,7 +903,7 @@ is no longer simply `planned`.
   Home Assistant detects the wake word; **undocked**, push-to-talk on the tummy switch only.
   Push-to-talk is built first — it is a prerequisite for testing everything else. The pipeline
   must handle errors visibly (see [F-44](#f-44--assistant-state-feedback)) and time out rather
-  than hang. A conversation timeout resets the conversation context.
+  than hang. Home Assistant keeps the conversation context and resets it after its own timeout.
 - **Acceptance:** press tummy → speak a command → Home Assistant executes it → the Furby speaks
   the answer; **while docked, saying the wake word starts the same interaction hands-free, and
   while undocked it does not**; a network failure mid-request produces a visible error state and
@@ -861,8 +911,7 @@ is no longer simply `planned`.
 - **Depends on:** F-40, F-41, F-20, F-63 (dock state).
 - **Implementation note:** the device is a **Wyoming satellite**
   ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)): it listens on a TCP port, Home
-  Assistant connects to it, and it is discovered by zeroconf or added by host and port (see
-  [§13.2](#132-open-questions)). It requests pipeline runs and handles the audio and pipeline
+  Assistant finds it by zeroconf and connects to it. It requests pipeline runs and handles the audio and pipeline
   events of the protocol. No access token is stored on the device. The T-Watch assist client is
   *not* the reference here; its capture and playback layers
   ([B1](#b1-audio-dsp-parameters), [B2](#b2-microphone-and-speaker-drivers)) still are.
@@ -874,7 +923,11 @@ is no longer simply `planned`.
 - **Description:** normal, **cute** (high, childlike) and **evil** (low, sinister) are rendered
   by Home Assistant using different TTS voices or pitch settings. The device only communicates
   *which mode it is in*; the mapping from mode to voice lives in Home Assistant so it can be
-  changed without a reflash.
+  changed without a reflash. A voice belongs to an Assist pipeline, so there is one pipeline per
+  mode, and `script.furby_voice` selects it for the satellite. A phrase may borrow another mode's
+  voice; afterwards the voice of the current mode returns. Changing the pipeline ends Home
+  Assistant's wake word run without a word, so an automation reports it (`set/voice_changed`) and
+  the device starts a new one.
 - **Acceptance:** the same sentence spoken in all three modes is audibly distinct; switching
   mode changes the voice of the very next utterance.
 - **Depends on:** F-42, F-50.
@@ -901,7 +954,9 @@ is no longer simply `planned`.
   starting point: motor allowed 08:00–20:00, speech allowed 08:00–22:00, volume 75 % between
   09:00 and 19:00, 50 % at the shoulders and 25 % otherwise. Explicitly requested interactions
   (someone pressed the tummy and asked a question) must still work outside those windows, just
-  quietly — the restriction applies to *unprompted* output.
+  quietly — the restriction applies to *unprompted* output. A phrase the
+  Furby asks for because someone touched it, such as the announcement of a new mode, counts as
+  requested.
   The schedule is not the only gate: **dock state matters too**
   ([HW-D5](#hw-d5--power)). Docked, power is free and only the mechanical duty limit of
   [F-72](#f-72--motor-safety-limits) applies. Undocked, unprompted output should also be
@@ -976,7 +1031,9 @@ is no longer simply `planned`.
   escalation window produces the `-Serious` line; triggering an event with variants five times
   does not repeat the same line twice in a row; adding a phrase requires no firmware change.
 - **Depends on:** F-61, F-43.
-- **Open question:** the exact semantics of `-Serious` — see [§13](#13-open-questions--decision-log).
+- **Implementation note:** `script.furby_phrase` in `homeassistant/packages/furby.yaml`. A repetition
+  within ten minutes escalates; a caller can also ask for the `-Serious` line explicitly, or rule it
+  out, which covers both readings of [§13.2](#132-open-questions).
 - **Milestone:** M5.
 
 #### F-61 — Speak interface
@@ -987,11 +1044,16 @@ is no longer simply `planned`.
   and enforces quiet hours and volume. Priority decides what happens when something is already
   playing: queue, interrupt, or drop. An alarm-class phrase (fire, water, intruder) must
   interrupt and must ignore the quiet-hours suppression.
-  **Realised as `assist_satellite.announce`** ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)):
-  Home Assistant renders the text with the mode's voice ([F-43](#f-43--mode-dependent-voice)) and
-  streams raw PCM; the device plays and animates it. Because `announce` is a **push**, the
-  queueing, priority and quiet-hours policy have to be enforced **on the device** — nothing on the
-  Home Assistant side will do it.
+  `assist_satellite.announce` carries nothing but audio, and Home Assistant refuses a second one
+  while the first is playing. The work is therefore split:
+
+  | Part | Where |
+  | --- | --- |
+  | Text → audio in the mode's voice ([F-43](#f-43--mode-dependent-voice)) | Home Assistant, `script.furby_speak` |
+  | Queue of normal phrases | Home Assistant, by the script's `mode: queued` |
+  | Priority and animation | A hint over MQTT (`set/speak_hint`), valid for the announcement that follows |
+  | Interrupting for an alarm | The device cuts its playback short and reports it as played, so that Home Assistant lets the alarm through; `script.furby_alarm` repeats until it is |
+  | Quiet hours, volume, movement | The device. A suppressed announcement is swallowed silently |
 - **Acceptance:** calling it from Home Assistant makes the Furby speak with the right voice and
   movement; a normal phrase during an ongoing utterance queues rather than overlapping; an
   alarm-class phrase interrupts immediately and plays even at night.
@@ -1015,7 +1077,8 @@ is no longer simply `planned`.
 - **Description:** exposed diagnostics: uptime, WiFi signal, free memory, current cam position
   and homing status, motor fault counters and duty usage, last assistant error, microphone
   level, current mode and volume, plus **dock state, charge state and battery voltage**
-  ([HW-D5](#hw-d5--power)). Dock state is not merely diagnostic — it selects the trigger mode in
+  ([HW-D5](#hw-d5--power)). One input is planned for the charger's two status outputs, which is
+  enough for the dock state; telling "charging" from "full" takes a second one. Dock state is not merely diagnostic — it selects the trigger mode in
   [F-42](#f-42--voice-assistant-pipeline) and gates unprompted output in
   [F-45](#f-45--volume-and-quiet-hours) — and battery voltage is what triggers the
   `003-Low-Battery` phrase from [Appendix C1](#c1-system).
@@ -1077,36 +1140,42 @@ This contract is carried by **two separate transports**, and it matters which on
   ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)). That gives an `assist_satellite`
   entity and a wake-word select — and nothing below.
 - **Everything below** — every control in §10.1 and every event in §10.2 — is carried by
-  `furby_link` over the transport still to be chosen in
-  [ARCH-D4](#54-arch-d4--control-and-event-transport).
+  `furby_link` over MQTT ([ARCH-D4](#54-arch-d4--control-and-event-transport)).
 
 ### 10.1 Exposed controls
 
-| Control | Type | Purpose |
+| Control | Entity | Purpose |
 | --- | --- | --- |
-| Mode | select (`normal` / `cute` / `evil`) | Read and set the personality |
-| Volume | number (%) | Current speaking volume |
-| Eyes | light (on/off, brightness if PWM proves usable) | Manual override of the eye pattern ([F-22](#f-22--eye-lighting)); no colour, see [HW-D8](#hw-d8--eye-leds) |
-| Quiet hours enabled | switch | Master switch for the schedule |
-| Play animation | action (name) | Trigger a named animation |
-| Speak | `assist_satellite.announce` | The [F-61](#f-61--speak-interface) entry point — the one control that *does* come from the Wyoming side |
-| Send IR message | action (message name) | [F-31](#f-31--infrared-transmit) |
-| Re-home | action | Force a homing cycle |
-| Dock state | binary sensor | Docked / undocked ([HW-D5](#hw-d5--power)), drives [F-42](#f-42--voice-assistant-pipeline) and [F-45](#f-45--volume-and-quiet-hours) |
+| Mode | `select` | `normal` / `cute` / `evil` |
+| Volume | `number` (%) | Current speaking volume; holds until the schedule's next step |
+| Eyes | `light` | Manual override of the eye pattern ([F-22](#f-22--eye-lighting)) until the mode changes; brightness if PWM proves usable; no colour, see [HW-D8](#hw-d8--eye-leds) |
+| Quiet hours | `switch` | Master switch for the schedule |
+| Schedule | `text` (HH:MM), `number` (%) | The windows and volumes of [A5](#a5-quiet-hours-and-volume-schedule) |
+| Animation | `select` | Plays the chosen one and returns to `idle` |
+| Infrared message | `select` | Sends the chosen one ([F-31](#f-31--infrared-transmit)) and returns to `idle` |
+| Re-home, Restart | `button` | |
+| Docked, Assistant | `binary_sensor`, `sensor` | State only |
+| Speak | `script.furby_speak`, `script.furby_alarm` | The [F-61](#f-61--speak-interface) entry points |
+| Diagnostics | `sensor`, `binary_sensor` | [F-63](#f-63--diagnostics) |
+
+Topics live under `furby/<device>/`: `availability`, `state` and `diagnostics` are retained,
+`event/<name>` and `set/<control>` are not.
 
 ### 10.2 Emitted events
 
-Names are stable. Payloads carry at least the triggering source and a timestamp.
+Each is an `event` entity and an MQTT topic. Names are stable. The payload carries `event`,
+`event_type`, `source` and `timestamp`, plus the members listed.
 
-| Event | Fired when |
-| --- | --- |
-| `furby.touched` | A switch produced a derived event (with `which` and `kind`) |
-| `furby.light_changed` | Significant brightness change (with `direction`) |
-| `furby.ir_received` | A Furby IR message was recognised (with `message`) |
-| `furby.mode_changed` | Mode changed (with `from`, `to`) |
-| `furby.assist` | Assistant lifecycle transition (with `state`) |
-| `furby.fault` | A motor or subsystem fault (with `kind`) |
-| `furby.dock_changed` | Placed on or lifted off the charging base (with `docked`) |
+| Event | Fired when | Event types |
+| --- | --- | --- |
+| `furby.touched` | A switch produced a derived event (`which`, `kind`, `count`) | `tummy_press`, `back_stroke`, `tongue_long_press`, `tilt_tipped`, … |
+| `furby.light_changed` | Significant brightness change (`direction`, `level`) | `brighter`, `darker` |
+| `furby.ir_received` | A Furby IR message was recognised (`message`, `number`, `own` for our own echo) | The 16 message names |
+| `furby.mode_changed` | Mode changed (`from`, `to`) | The new mode |
+| `furby.assist` | Assistant lifecycle transition (`state`, `code` for errors) | `idle`, `listening`, `thinking`, `speaking`, `announcing`, `error`, `timer_finished`, `offline` |
+| `furby.fault` | A motor fault (`kind`, `count`) | `stall`, `sync_missing`, `lost_position` |
+| `furby.dock_changed` | Placed on or lifted off the charging base (`docked`) | `docked`, `undocked` |
+| `furby.phrase_requested` | The Furby wants something said (`phrase`, `mode`): start-up, new mode, empty battery, reaction table | `requested` |
 
 ### 10.3 Naming conventions
 
@@ -1139,26 +1208,28 @@ Names are stable. Payloads carry at least the triggering source and a timestamp.
 ```
 esp32-furby/
 ├── README.md
-├── .github/workflows/          ← CI; builds the firmware on every push
+├── .github/workflows/          ← CI: lint, tests, simulator, firmware build on every push
 ├── docs/
 │   ├── FSD.md                  ← this document
+│   ├── commissioning.md        ← from the first flash to a calibrated Furby
 │   ├── hardware.md             ← pin map, wiring, measurements — what the device is
 │   ├── hardware-todo.md        ← rework, inspections and measurements still outstanding
 │   ├── SmartFurby.fzz          ← the circuit design the pin map is read from
 │   └── decisions/              ← one file per resolved decision, if they grow
 ├── firmware/                   ← PlatformIO project (ARCH-D3)
-│   ├── platformio.ini          ← pins the pioarduino platform fork; env `furby` + env `native`
-│   ├── include/
+│   ├── platformio.ini          ← pins the pioarduino platform fork; one environment per purpose
 │   ├── src/                    ← the layer that touches hardware
 │   ├── lib/                    ← one library per module from §6.3, free of Arduino.h
-│   ├── test/                   ← host-run unit tests (env `native`)
+│   ├── web/                    ← the page the device serves
+│   ├── test/                   ← host-run unit tests and benchmarks
+│   ├── simulator/              ← the whole firmware minus src/ as a Linux program, and its tests
 │   └── config.example.h        ← template; the real config.h is git-ignored
-└── homeassistant/
-    ├── packages/               ← phrase catalogue, event automations
-    └── blueprints/
+├── homeassistant/
+│   ├── packages/furby.yaml     ← phrase catalogue, speak scripts, voice per mode
+│   ├── blueprints/             ← "Furby comments on an event"
+│   └── tests/                  ← against a real Home Assistant core
+└── scripts/                    ← linters and size check, the same locally and in CI
 ```
-
-Directories appear when they get content; `homeassistant/` arrives with M5.
 
 Credentials live only in the ignored `firmware/config.h`
 ([NFR-8](#11-non-functional-requirements)). The legacy `config.h` in the project history was
@@ -1172,17 +1243,16 @@ deliberately emptied before sharing and stays that way.
 
 | ID | Decision | Blocks | Status |
 | --- | --- | --- | --- |
-| [ARCH-D4](#54-arch-d4--control-and-event-transport) | Control and event transport | F-50, F-62, F-63, §10 | Open — MQTT with HA discovery recommended; resolve before M4 |
 | [HW-D2](#hw-d2--microphone) | Original electret vs. MEMS microphone | F-41 | Open — measurement pending; estimate favours MEMS given HW-D7 |
 | [HW-D3](#hw-d3--speaker-and-amplifier) | Speaker and amplifier path | F-40 | Open — measurement pending; estimate favours original transducer + I²S amp |
 | [HW-D9](#hw-d9--a-second-eye-colour-channel) | A second eye colour channel | F-50 (colour as a mode signal) | Open — a GPIO is available; now gated only on space in the head. Resolve before M4 |
 
 ### 13.2 Open questions
 
-1. **`-Serious` semantics.** The catalogue pairs several phrases with a `-Serious` variant. The
-   assumed reading is *"the event repeated or persisted, so escalate"*. Some entries
-   (`AirQuality-Serious`, `ClimateWarning-Serious`) instead read like a *reply to an announcement
-   another system just made*. Which is intended — or is it both, depending on the entry?
+1. **`-Serious` semantics.** Does it mean *"the event repeated, so escalate"*, or is it — as
+   `AirQuality-Serious` and `ClimateWarning-Serious` read — a *reply to an announcement another
+   system just made*? Both work ([F-60](#f-60--phrase-catalogue)); which one an entry needs is
+   decided by the automation that calls it.
 2. **Cam position table.** The named poses in [F-11](#f-11--named-poses-and-animation-sequencer)
    must be calibrated against the actual gearbox. Is a reference table from the original
    available, or do we measure all of them empirically during M2?
@@ -1192,11 +1262,7 @@ deliberately emptied before sharing and stays that way.
    ([A3](#a3-the-infrared-protocol-decoded)), but not what they say. Two ways to find out:
    transmit them at a real Furby and watch, or mine the original source listing
    ([A8](#a8-sources)) once it is reachable.
-5. **Satellite discovery.** How does Home Assistant find the Wyoming satellite
-   ([ARCH-D2](#52-arch-d2--home-assistant-voice-transport)) — does the device announce itself over
-   zeroconf, or is it added manually by host and port? The manual route is simpler to build and
-   needs a fixed address; zeroconf is friendlier and survives a DHCP change.
-6. **Wake word cross-triggering.** Does "Hey Furby" false-trigger on "Ok Nabu" in the same room?
+5. **Wake word cross-triggering.** Does "Hey Furby" false-trigger on "Ok Nabu" in the same room?
    The verification task is in [HW-D7](#hw-d7--wake-word-strategy): say "Ok Nabu" twenty times
    with both models enabled and count. The phrase itself is agreed; this checks it in practice
    and is cheap to redo if it fails.
@@ -1212,6 +1278,11 @@ deliberately emptied before sharing and stays that way.
 | [ARCH-D1](#51-arch-d1--firmware-framework) | **Custom firmware**, no ESPHome — space budget for add-on modules and the audio stack decided it | 2026-09-07 |
 | [ARCH-D2](#52-arch-d2--home-assistant-voice-transport) | **Wyoming satellite** rather than the raw Assist WebSocket — above the `assist_satellite` feature ceiling, no token on the device, TTS as raw PCM | 2026-09-07 |
 | [ARCH-D3](#53-arch-d3--framework-flavour-and-toolchain) | **PlatformIO + Arduino-ESP32 3.x via the `pioarduino` platform fork** | 2026-09-07 |
+| [ARCH-D4](#54-arch-d4--control-and-event-transport) | **MQTT with Home Assistant discovery** for controls and events — no integration to maintain, the broker is already there | 2026-12-22 |
+| Satellite discovery | **Zeroconf** — the device announces `_wyoming._tcp`, which survives a DHCP change | 2026-12-22 |
+| Tunable values | **Settings on the device, edited on its web page** — a measurement becomes a number in a form, not a reflash | 2026-12-22 |
+| Audio hardware support | **All paths of HW-D2 and HW-D3 are built in** and selected by a setting, so that the bench decides, not the schedule | 2026-12-22 |
+| [F-61](#f-61--speak-interface) split | **Audio by `announce`, priority and animation by an MQTT hint**, queueing in Home Assistant | 2026-12-22 |
 | [HW-D1](#hw-d1--mcu-choice) | **ESP32 classic**, WROOM-class module — on hand, familiar, legacy pin map transfers; the S3 buys nothing once wake word runs server-side | 2026-09-07 |
 | [HW-D5](#hw-d5--power) | **Li-ion + wireless charging, mostly docked.** The battery is a peak buffer for motor inrush, not an energy store | 2026-09-07 |
 | [HW-D7](#hw-d7--wake-word-strategy) | **Two trigger modes by dock state:** docked → continuous stream with server-side wake word; undocked → push-to-talk. Phrase **"Hey Furby"** — "Ok Furby" would collide with "Ok Nabu" in the same room | 2026-09-07 |
@@ -1382,7 +1453,7 @@ noting so the bug is not reproduced.)
 | Legacy element | Why dropped |
 | --- | --- |
 | DFPlayer Mini + SD card samples | Replaced by live Home Assistant TTS |
-| MQTT topic scheme | The scheme is dropped; MQTT itself is the recommended transport in [ARCH-D4](#54-arch-d4--control-and-event-transport) |
+| MQTT topic scheme | The scheme is dropped; MQTT itself is the transport of [ARCH-D4](#54-arch-d4--control-and-event-transport) |
 | Hand-rolled WiFi scan/connect logic | Provided by the framework |
 | Daily scheduled restart | A workaround for leaks; NFR-5 requires fixing the cause instead |
 | `setCpuFrequencyMhz(80)` | Audio work needs the headroom |
@@ -1432,9 +1503,8 @@ sample format is the same either way — signed 16-bit little-endian mono at 16 
   mechanism so brief UI transitions do not tear the microphone down.
 - `src/hardware/sound.{h,cpp}` — ESP8266Audio (earlephilhower): `AudioOutputI2S` plus generators
   for MP3, WAV and RTTTL, and sources for SPIFFS, PROGMEM and RAM. Under
-  [ARCH-D2](#52-arch-d2--home-assistant-voice-transport) the MP3 and WAV generators are no longer
-  needed for assistant answers — those arrive as raw PCM — but **RTTTL** remains a cheap way to
-  give the Furby jingles and diagnostic tones without any audio files.
+  [ARCH-D2](#52-arch-d2--home-assistant-voice-transport) none of its decoders is needed; RTTTL as a
+  cheap way to jingles and diagnostic tones is reproduced in `furby_audio`.
 
 ---
 
@@ -1443,9 +1513,9 @@ sample format is the same either way — signed 16-bit little-endian mono at 16 
 The 52 prepared phrases, in German. Lives in Home Assistant per
 [F-60](#f-60--phrase-catalogue).
 
-**Conventions:** `-Serious` marks an escalated/follow-up line for the same trigger (semantics to
-be confirmed — see [§13.2](#132-open-questions)). `Variant-*` entries are interchangeable
-alternatives chosen at random.
+**Conventions:** `-Serious` marks an escalated/follow-up line for the same trigger (see
+[§13.2](#132-open-questions)). `Variant-*` entries are interchangeable alternatives chosen at random;
+each can also be requested by its full key, which suits the console-specific RetroPie lines.
 
 ### C1. System
 
